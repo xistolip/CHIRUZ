@@ -20,6 +20,7 @@ type CharacterTemplate = {
 }
 
 type PoseBone = { bone: THREE.Bone; baseX: number; baseY: number; baseZ: number; phase: number; weight: number; kind: 'limb' | 'hip' }
+type MouthBone = { bone: THREE.Bone; baseX: number; baseY: number; baseZ: number }
 
 /**
  * Secreto de la primera sala: un huevo decorativo activa una aparición breve y no participa en
@@ -36,10 +37,12 @@ export class EasterEgg {
   private mixer?: THREE.AnimationMixer
   private actions: Partial<Record<ClipName, THREE.AnimationAction>> = {}
   private poseBones: PoseBone[] = []
+  private mouthBone?: MouthBone
+  private mouthVisual?: THREE.Mesh
   private active = false
   private consumed = false
   private elapsed = 0
-  private duration = 5.4
+  private duration = 6.6
   private start = new THREE.Vector3()
   private end = new THREE.Vector3()
   private eggAt = new THREE.Vector3()
@@ -96,10 +99,11 @@ export class EasterEgg {
     return this.eggRoot && !this.consumed ? [this.eggRoot.getObjectByName('egg-hit') as THREE.Object3D] : []
   }
 
-  interact(part: string): EasterEggEvent[] {
+  interact(part: string, playerFeet?: THREE.Vector3): EasterEggEvent[] {
     if (part !== EASTER_EGG_PART || !this.eggRoot || this.consumed) return []
     this.consumed = true
     this.eggRoot.visible = false
+    if (playerFeet) this.setApproachTarget(playerFeet)
     this.spawnCharacter()
     return [{ type: 'easterEgg', at: this.start.clone().setY(1.05) }]
   }
@@ -113,6 +117,7 @@ export class EasterEgg {
     this.route.subVectors(this.end, this.start)
     this.character.rotation.y = Math.atan2(this.route.x, this.route.z) - Math.PI / 2
     this.mixer?.update(dt)
+    this.animateMouth()
 
     // Si el proveedor no incluyó un clip, el movimiento raíz + un rebote suave conserva la lectura
     // de caminata sin inventar una segunda animación ni bloquear la partida.
@@ -141,6 +146,8 @@ export class EasterEgg {
     this.mixer = undefined
     this.actions = {}
     this.poseBones = []
+    this.mouthBone = undefined
+    this.mouthVisual = undefined
     this.eggRoot?.removeFromParent()
     this.character?.removeFromParent()
     this.eggRoot = undefined
@@ -214,6 +221,26 @@ export class EasterEgg {
     this.elapsed = 0
   }
 
+  /** Fija un punto justo delante de CHIRUZ para que el secreto venga hacia la cámara. */
+  private setApproachTarget(playerFeet: THREE.Vector3): void {
+    const direction = new THREE.Vector3().subVectors(playerFeet, this.start)
+    direction.y = 0
+    const distance = direction.length()
+    if (distance > 0.9) this.end.copy(playerFeet).setY(0).addScaledVector(direction.normalize(), -0.9)
+    else this.end.copy(playerFeet).setY(0)
+  }
+
+  /** Movimiento breve de mandíbula/labios sincronizado con la reproducción de la voz. */
+  private animateMouth(): void {
+    const pulse = (Math.sin(this.elapsed * 15) + Math.sin(this.elapsed * 23) * 0.45) * 0.5
+    if (this.mouthBone) {
+      this.mouthBone.bone.rotation.x = this.mouthBone.baseX + Math.max(0, pulse) * 0.16
+      this.mouthBone.bone.rotation.y = this.mouthBone.baseY
+      this.mouthBone.bone.rotation.z = this.mouthBone.baseZ
+    }
+    if (this.mouthVisual) this.mouthVisual.scale.y = 0.7 + Math.max(0, pulse) * 0.9
+  }
+
   private attachGeneratedCharacter(template: CharacterTemplate): void {
     const visual = this.characterVisual
     if (!visual) return
@@ -221,6 +248,10 @@ export class EasterEgg {
     model.traverse((object: THREE.Object3D) => {
       if (object.type === 'Bone') {
         const name = object.name.toLowerCase()
+        if (!this.mouthBone && /(jaw|mouth|lip)/.test(name)) {
+          const bone = object as THREE.Bone
+          this.mouthBone = { bone, baseX: bone.rotation.x, baseY: bone.rotation.y, baseZ: bone.rotation.z }
+        }
         const hip = /(pelvis|hip|waist)/.test(name)
         const leg = /(thigh|upleg|calf|leg|shin|foot)/.test(name)
         const arm = /(upperarm|forearm|arm|hand)/.test(name)
@@ -252,6 +283,7 @@ export class EasterEgg {
     const grounded = new THREE.Box3().setFromObject(model)
     model.position.y -= grounded.min.y
     visual.add(model)
+    if (!this.mouthBone) this.mouthVisual = this.makeSpeakingMouth()
 
     this.mixer = new THREE.AnimationMixer(model)
     for (const clip of template.animations) {
@@ -288,10 +320,24 @@ export class EasterEgg {
     const logo = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.16, 0.012), yellow)
     logo.position.set(0, 0.96, -0.3)
     root.add(torso, head, capTop, brim, legs, logo)
+    const mouth = this.makeSpeakingMouth()
+    mouth.position.set(0, 1.5, -0.235)
+    root.add(mouth)
     root.traverse(object => {
       const mesh = object as THREE.Mesh
       if (mesh.isMesh) mesh.castShadow = true
     })
     return root
+  }
+
+  private makeSpeakingMouth(): THREE.Mesh {
+    const mouth = new THREE.Mesh(
+      new THREE.SphereGeometry(0.055, 8, 6),
+      new THREE.MeshBasicMaterial({ color: '#170d12' }),
+    )
+    mouth.name = 'boca-hablando'
+    mouth.scale.set(1.35, 0.7, 0.35)
+    this.mouthVisual = mouth
+    return mouth
   }
 }

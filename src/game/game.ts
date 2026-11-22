@@ -393,7 +393,7 @@ export class Game {
     const puzzles: PuzzleEvent[] = []
     for (const event of events) {
       if (event.type === 'easterEgg') {
-        if (this.easterEggVoice) this.deps.audio.playBuffer(this.easterEggVoice, 'sfx')
+        if (this.easterEggVoice) this.deps.audio.playBufferWithEcho(this.easterEggVoice, 'sfx')
         else this.deps.audio.play('ui')
         this.fx.emit({ at: event.at, count: 18, color: this.accent(), speed: 1.8, spread: 0.6, life: 0.8, gravity: -0.8, size: 0.13 })
       } else {

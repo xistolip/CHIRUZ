@@ -296,7 +296,7 @@ export class Dungeon {
 
   /** Interacción con la pieza apuntada (tecla E). */
   interact(part: string, playerFeet: THREE.Vector3): WorldInteractionEvent[] {
-    const secret = this.easterEgg.interact(part)
+    const secret = this.easterEgg.interact(part, playerFeet)
     if (secret.length > 0) {
       if (this.easterEggCollider) {
         this.deps.physics.world.removeCollider(this.easterEggCollider, true)

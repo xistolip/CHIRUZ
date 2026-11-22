@@ -82,6 +82,34 @@ export class Audio {
     return src
   }
 
+  /** Reproduce una grabación con una réplica corta y tenue, adecuada para una sala de piedra. */
+  playBufferWithEcho(buffer: AudioBuffer, bus: 'music' | 'sfx' = 'sfx'): AudioBufferSourceNode {
+    const target = bus === 'music' ? this.music : this.sfx
+    const source = this.ctx.createBufferSource()
+    const dry = this.ctx.createGain()
+    const delay = this.ctx.createDelay(1)
+    const feedback = this.ctx.createGain()
+    const wet = this.ctx.createGain()
+    source.buffer = buffer
+    delay.delayTime.value = 0.22
+    feedback.gain.value = 0.2
+    dry.gain.value = 0.92
+    wet.gain.value = 0.16
+    source.connect(dry).connect(target)
+    source.connect(delay)
+    delay.connect(wet).connect(target)
+    delay.connect(feedback).connect(delay)
+    source.start()
+    window.setTimeout(() => {
+      source.disconnect()
+      dry.disconnect()
+      delay.disconnect()
+      feedback.disconnect()
+      wet.disconnect()
+    }, (buffer.duration + 1.1) * 1000)
+    return source
+  }
+
   play(name: Sfx): void {
     if (this.ctx.state !== 'running') return
     const t = this.ctx.currentTime

@@ -37,7 +37,8 @@ describe('easter egg de la primera sala', () => {
     secret.step(0.6)
     expect(secret.walking).toBe(true)
     expect(secret.visible).toBe(true)
-    secret.step(5)
+    // La secuencia dura algo más para que la frase con eco pueda terminar mientras se acerca.
+    secret.step(6.2)
     expect(secret.walking).toBe(false)
     expect(secret.visible).toBe(false)
     expect(secret.position.toArray()).toEqual(start.toArray())
