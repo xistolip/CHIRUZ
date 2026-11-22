@@ -4,7 +4,17 @@ import { Input } from '../src/engine/input'
 let listeners: Map<string, Set<(event: any) => void>>
 let pads: Array<Gamepad | null>
 let input: Input
-const canvas = {} as HTMLCanvasElement
+// `Input` engancha también `contextmenu` en el lienzo: el espía tiene que registrar en el mismo
+// mapa de eventos para que `emit('contextmenu', …)` lo alcance y `dispose()` lo desenganche.
+const canvas = {
+  addEventListener(type: string, listener: (event: any) => void): void {
+    let set = listeners.get(type)
+    if (!set) { set = new Set(); listeners.set(type, set) }
+    set.add(listener)
+  },
+  removeEventListener(type: string, listener: (event: any) => void): void { listeners.get(type)?.delete(listener) },
+  requestPointerLock: () => Promise.resolve(),
+} as unknown as HTMLCanvasElement
 function pad(index = 0): Gamepad {
   return { index, id: `pad-${index}`, connected: true, mapping: 'standard',
     axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })),

@@ -1,6 +1,107 @@
 {
   "version": 2,
-  "groups": {},
+  "groups": {
+    "models": {
+      "name": "Models",
+      "order": 10
+    },
+    "share": {
+      "name": "Share",
+      "order": 20
+    }
+  },
   "bundles": {},
-  "assets": {}
+  "assets": {
+    "assets/models/chiruz.glb": {
+      "path": "/manus-storage/game/sha256/4c254a3e8fe5e3a3ec0089dba647e63394ccc13ad029dc8c267851936b05d8d4.glb",
+      "sha256": "sha256:4c254a3e8fe5e3a3ec0089dba647e63394ccc13ad029dc8c267851936b05d8d4",
+      "size": 820684,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/chiruz_anim.glb": {
+      "path": "/manus-storage/game/sha256/a29362fd439c4bfdac87a83c9a63dc35f44a326ad7852774cc5403cea615a170.glb",
+      "sha256": "sha256:a29362fd439c4bfdac87a83c9a63dc35f44a326ad7852774cc5403cea615a170",
+      "size": 2069212,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/chiruz_rig.glb": {
+      "path": "/manus-storage/game/sha256/0f8e78953f67dec2093ed148d828628eb0c65a9b517ad0c5a728e9ab27c7a4ab.glb",
+      "sha256": "sha256:0f8e78953f67dec2093ed148d828628eb0c65a9b517ad0c5a728e9ab27c7a4ab",
+      "size": 892344,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/espada.glb": {
+      "path": "/manus-storage/game/sha256/746b0088f49b9713621a8565bcad52160ec9915bdbe3ce9380618cf5f0e4e0b1.glb",
+      "sha256": "sha256:746b0088f49b9713621a8565bcad52160ec9915bdbe3ce9380618cf5f0e4e0b1",
+      "size": 1302812,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/esqueleto.glb": {
+      "path": "/manus-storage/game/sha256/b3b9795ab57b5883329c90f62bd6bf7e177eb60aecec8484802ae0f77588bf8f.glb",
+      "sha256": "sha256:b3b9795ab57b5883329c90f62bd6bf7e177eb60aecec8484802ae0f77588bf8f",
+      "size": 1789700,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/esqueleto_anim.glb": {
+      "path": "/manus-storage/game/sha256/630ad43d3b23f5ee4a9bac1ed4fb10906a9da51a2f4b53f2cf231b7572626d8e.glb",
+      "sha256": "sha256:630ad43d3b23f5ee4a9bac1ed4fb10906a9da51a2f4b53f2cf231b7572626d8e",
+      "size": 3114452,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/esqueleto_rig.glb": {
+      "path": "/manus-storage/game/sha256/72a4d0ef66b9bb2d553da08f07ee5fa242f85f624c346129a0c8cbe74ef16a30.glb",
+      "sha256": "sha256:72a4d0ef66b9bb2d553da08f07ee5fa242f85f624c346129a0c8cbe74ef16a30",
+      "size": 2004636,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/guardian.glb": {
+      "path": "/manus-storage/game/sha256/859577d16280164e9c863ea5dd99459ee14b11f1920801d3c63e37f2dff1a177.glb",
+      "sha256": "sha256:859577d16280164e9c863ea5dd99459ee14b11f1920801d3c63e37f2dff1a177",
+      "size": 1206748,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/guardian_anim.glb": {
+      "path": "/manus-storage/game/sha256/2e7a6baef432594651577697c95f0aa2b9d969bc1cccce81d88e5264f828fc40.glb",
+      "sha256": "sha256:2e7a6baef432594651577697c95f0aa2b9d969bc1cccce81d88e5264f828fc40",
+      "size": 2047916,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/guardian_rig.glb": {
+      "path": "/manus-storage/game/sha256/2df1778a365d5231f74358f2b1d93c9b7dcc944b2ae2b663d236f721ecd5b4fe.glb",
+      "sha256": "sha256:2df1778a365d5231f74358f2b1d93c9b7dcc944b2ae2b663d236f721ecd5b4fe",
+      "size": 1271308,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/slime.glb": {
+      "path": "/manus-storage/game/sha256/6beae92635c1748efd5571ed7368991463a6124999c8718532bc3518903c4462.glb",
+      "sha256": "sha256:6beae92635c1748efd5571ed7368991463a6124999c8718532bc3518903c4462",
+      "size": 711748,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/share/favicon.png": {
+      "path": "/manus-storage/game/sha256/6c8eaca463dbec717f8fcd9e454b20a9abadda386ff4e06c01a83079bac839fd.png",
+      "sha256": "sha256:6c8eaca463dbec717f8fcd9e454b20a9abadda386ff4e06c01a83079bac839fd",
+      "size": 29156,
+      "assetType": "image",
+      "groupId": "share"
+    },
+    "assets/share/og.png": {
+      "path": "/manus-storage/game/sha256/2c8ab5b210ba01745636705509f810201ed69c63a50eb9deb002daee6bc5578c.png",
+      "sha256": "sha256:2c8ab5b210ba01745636705509f810201ed69c63a50eb9deb002daee6bc5578c",
+      "size": 1229969,
+      "assetType": "image",
+      "groupId": "share"
+    }
+  }
 }

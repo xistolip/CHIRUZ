@@ -86,7 +86,9 @@ describe('gamepad sampling before simulation', () => {
     vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} })
     vi.stubGlobal('document', { pointerLockElement: null })
     vi.stubGlobal('navigator', { getGamepads: () => [pad] })
-    const input = new Input({} as HTMLCanvasElement)
+    // `Input` engancha también `contextmenu` en el lienzo: el espía necesita esos dos métodos.
+    const canvas = { addEventListener() {}, removeEventListener() {} } as unknown as HTMLCanvasElement
+    const input = new Input(canvas)
     const consumed: boolean[] = []
     const beforeFrame = vi.fn((dt: number) => input.update(dt))
     const loop = new GameLoop({ beforeFrame, step: () => consumed.push(input.consume('jump')), render() {} })

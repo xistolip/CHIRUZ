@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
-    <meta name="theme-color" content="#1b1838" />
+    <meta name="theme-color" content="#0c0b12" />
+    <meta name="description" content="CHIRUZ: Escape de la Mazmorra. Aventura en primera persona: salas que cambian al avanzar, seis tipos de puzle, esqueletos, limos, murciélagos y un guardián. Escapa y compite por el mejor tiempo." />
     <title>CHIRUZ: Escape de la Mazmorra</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="preload" href="./fonts/ManusCC0-Bold.ttf" as="font" type="font/ttf" crossorigin />
@@ -12,6 +13,18 @@
   <body>
     <canvas id="game"></canvas>
     <div id="ui"></div>
+
+    <!--
+      Pantalla de carga: vive aquí (y no en la UI) para verse antes de bajar el wasm de física
+      y los modelos. La `UI` actualiza `#boot-bar`/`#boot-label` y la oculta al terminar.
+    -->
+    <div id="boot" role="status" aria-live="polite">
+      <div class="boot-mark">CHIRUZ</div>
+      <div id="boot-bar-track"><i id="boot-bar"></i></div>
+      <div id="boot-label">Grabando las cadenas…</div>
+      <div class="boot-runes" aria-hidden="true">ᚦᛉᚱᛗᚠᛃ</div>
+    </div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

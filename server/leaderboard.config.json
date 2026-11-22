@@ -1,0 +1,9 @@
+{
+  "identity": "account",
+  "boards": [
+    {
+      "id": "escape-time-v1",
+      "rulesVersion": "v1"
+    }
+  ]
+}

@@ -1,41 +1,43 @@
-import en from '../i18n/en.json'
-import zh from '../i18n/zh-CN.json'
-import type { Locale } from './save'
+import es from '../i18n/es.json'
 
+/**
+ * Idioma único: CHIRUZ se juega en español. Se conserva la interfaz `t(key, vars)` para que
+ * la UI y la lógica no tengan literals de texto, y para poder añadir otro idioma sin reescribir nada.
+ */
 export type Dictionary = Record<string, string>
-const DICTIONARIES: Record<Locale, Dictionary> = { en, 'zh-CN': zh }
+export type Locale = 'es'
 
-/** Map a browser locale list to a supported locale: any zh* → Simplified Chinese, else English. */
-export function detectLocale(languages: readonly string[] | undefined): Locale {
-  const first = (languages ?? []).find(Boolean) ?? ''
-  return first.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'
-}
+export const LOCALES: Locale[] = ['es']
+const DICTIONARIES: Record<Locale, Dictionary> = { es }
 
-/** A saved player choice always wins over browser detection. */
-export function resolveLocale(saved: Locale | '', languages: readonly string[] | undefined): Locale {
-  return saved === 'en' || saved === 'zh-CN' ? saved : detectLocale(languages)
+export function detectLocale(): Locale {
+  return 'es'
 }
 
 export class I18n {
-  locale: Locale
+  locale: Locale = 'es'
   private listeners = new Set<(locale: Locale) => void>()
 
-  constructor(locale: Locale) {
-    this.locale = locale
-    document.documentElement.lang = locale
+  constructor() {
+    if (typeof document !== 'undefined') document.documentElement.lang = this.locale
   }
 
-  /** Look up `key`, replacing `{name}` placeholders. Missing keys render the key so gaps are visible. */
+  /** Busca `key` y sustituye los marcadores `{nombre}`. Una clave ausente se pinta tal cual. */
   t(key: string, vars: Record<string, string | number> = {}): string {
-    const text = DICTIONARIES[this.locale][key] ?? DICTIONARIES.en[key] ?? key
+    const text = DICTIONARIES[this.locale][key] ?? key
     return text.replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? `{${name}}`))
   }
 
+  /** Único idioma posible: se acepta por compatibilidad con los ajustes guardados. */
   set(locale: Locale): void {
     if (locale === this.locale) return
     this.locale = locale
-    document.documentElement.lang = locale
+    if (typeof document !== 'undefined') document.documentElement.lang = locale
     for (const fn of this.listeners) fn(locale)
+  }
+
+  has(key: string): boolean {
+    return Object.prototype.hasOwnProperty.call(DICTIONARIES[this.locale], key)
   }
 
   onChange(fn: (locale: Locale) => void): () => void {
@@ -44,4 +46,4 @@ export class I18n {
   }
 }
 
-export const DICTIONARY_KEYS = { en: Object.keys(en), zh: Object.keys(zh) }
+export const DICTIONARY_KEYS = { es: Object.keys(es) }

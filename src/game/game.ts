@@ -1,291 +1,671 @@
 import * as THREE from 'three'
-import type { Audio } from '../engine/audio'
-import type { Input } from '../engine/input'
-import { Physics, RAPIER } from '../engine/physics'
-import type { Renderer } from '../engine/renderer'
+import { GameLoop } from '../engine/loop'
+import { Input } from '../engine/input'
+import { Physics } from '../engine/physics'
+import { Renderer } from '../engine/renderer'
+import { Audio } from '../engine/audio'
+import { Assets } from '../engine/assets'
+import type { I18n } from '../engine/i18n'
+import type { SaveStore, Progress } from '../engine/save'
 import type { Quality } from '../engine/save'
-import { FollowCamera } from './camera'
-import { Collectibles } from './collectibles'
 import { CONFIG } from './config'
+import {
+  advanceRoom,
+  createRun,
+  damage,
+  escape,
+  escapeTimeMs,
+  finalScore,
+  formatClock,
+  levelName,
+  onKill,
+  pickup,
+  roomsForLevel,
+  runFromSave,
+  stars,
+  tick,
+  type PuzzleKind,
+  type RoomKind,
+  type RunState,
+} from './rules'
+import { Dungeon } from './world'
+import { Player } from './player'
+import { Particles } from './fx'
 import { tuning } from './tuning'
-import { Drones } from './drones'
-import { Effects } from './fx'
-import { Player, type PlayerEvent } from './player'
-import { collect, createRun, damage, tick, type RunState } from './rules'
-import { World } from './world'
-
-export type Mode = 'attract' | 'playing' | 'paused' | 'ended'
-export type Hint = 'move' | 'look' | 'jump' | 'dash' | 'cores'
-export type Compass = { angle: number; distance: number; rise: number }
-
-export type GameHooks = {
-  popup(text: string, screen: { x: number; y: number }, kind: 'score' | 'hurt'): void
-  hurt(): void
-  hint(hint: Hint | null): void
-  /** The first-run tutorial reached its last step. */
-  tutorialDone(): void
-  end(run: RunState): void
-}
+import type { EnemyEvent } from './enemies'
+import type { PuzzleEvent } from './puzzles'
+import type { PickupKind } from './pickups'
+import type { BoardRow, HudState, RunSummary, UI } from '../ui/ui'
 
 /**
- * One playable scene: owns world, physics, player, camera, enemies and the run rules, and
- * translates simulation events into audio, particles and UI hooks. `main.ts` drives it from the
- * fixed-step loop; the UI never reaches inside.
+ * El director de orquesta de CHIRUZ: bucle fijo, reglas puras, salas generadas, cámara en primera
+ * persona, guardado local y envío del tiempo de escape a la clasificación. La UI solo muestra y
+ * manda intentos; nunca escribe el estado de la partida.
  */
+export type Screen = 'title' | 'playing' | 'paused' | 'won' | 'lost'
+
+/** Puerto que implementa `main.ts` sobre `manus-auth.js` y `leaderboard.js`. */
+export type Online = {
+  /** Nombre de la cuenta Manus conectada o null si se juega sin sesión. */
+  who(): Promise<string | null>
+  signIn(): Promise<string | null>
+  signOut(): Promise<void>
+  begin(): Promise<string | null>
+  submit(ticket: string | null, ms: number): Promise<{ rank?: number; total?: number; error?: boolean }>
+  top(limit: number): Promise<BoardRow[]>
+}
+
+export type GameDeps = {
+  canvas: HTMLCanvasElement
+  ui: UI
+  save: SaveStore
+  i18n: I18n
+  audio: Audio
+  online: Online
+}
+
+/** Semilla fija: todos los jugadores recorren la misma mazmorra, así el tiempo es comparable. */
+const RUN_SEED = 20261122
+
 export class Game {
-  mode: Mode = 'attract'
-  run: RunState
+  readonly scene = new THREE.Scene()
+  readonly physics: Physics
+  readonly renderer: Renderer
+  readonly input: Input
+  readonly assets = new Assets()
+  readonly fx: Particles
+  readonly world: Dungeon
+  readonly player: Player
+  readonly loop: GameLoop
+  run: RunState = createRun()
+
+  screen: Screen = 'title'
+  /** Donde CHIRUZ aparece en la sala actual (los pies). Sirve para reenquadrar capturas. */
+  readonly entryPoint = new THREE.Vector3()
   reducedMotion = false
-  private readonly physics: Physics
-  private readonly world: World
-  private readonly player: Player
-  private readonly cam: FollowCamera
-  private readonly cores: Collectibles
-  private readonly drones: Drones
-  private readonly fx = new Effects()
-  private simTime = 0
+  /** Última marca enviada (ms) para compararla en la pantalla de victoria. */
+  lastSubmittedMs = 0
+  private ticket: string | null = null
+  /** true si el último envío a la clasificación falló (lo lee la pantalla de victoria). */
+  submitError = false
   private time = 0
-  private tutorial: Hint | null = null
-  private tutorialLook = 0
-  private tutorialStart = new THREE.Vector3()
-  private readonly down = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 })
+  private aimPrompt: string | null = null
+  private saveTimer = 0
+  private fade = 0
+  private fadeDir = 0
+  private hudTimer = 0
+  private orbit = 0
+  private orbitCenter = new THREE.Vector3(0, 1.5, -4)
+  private pendingPuzzle: PuzzleKind | undefined
+  private roomPlan: RoomKind[] = []
+  /** Última pieza de puzle pulsada con E: sirve para no repetir el aviso. */
+  lastPart: string | null = null
 
-  constructor(
-    private readonly renderer: Renderer,
-    private readonly input: Input,
-    private readonly audio: Audio,
-    private readonly hooks: GameHooks,
-  ) {
+  constructor(private readonly deps: GameDeps) {
+    this.renderer = new Renderer(deps.canvas, deps.save.data.quality)
     this.physics = new Physics(CONFIG.player.gravity)
-    this.world = new World(this.physics, renderer.shadowMapSize)
-    this.player = new Player(this.physics, this.world.spawn, this.world.movers)
-    this.cam = new FollowCamera(this.physics, this.player.collider)
-    this.cores = new Collectibles(this.world.coreSpots)
-    this.drones = new Drones(this.physics, this.world.droneRoutes)
-    this.world.scene.add(this.player.root, this.player.shadowMesh, this.cores.group, this.drones.group, this.fx.mesh)
-    this.run = createRun(this.cores.total)
-    this.cam.reset(this.world.spawn, 0.6)
+    this.input = new Input(deps.canvas)
+    this.input.sensitivity = deps.save.data.sensitivity
+    this.input.invertY = deps.save.data.invertY
+    this.fx = new Particles(this.scene)
+    this.world = new Dungeon({ scene: this.scene, physics: this.physics, assets: this.assets, fx: this.fx })
+    this.player = new Player({ input: this.input, physics: this.physics, assets: this.assets })
+    // La cámara vive en la escena: su hijo (la espada en primera persona) solo se dibuja así.
+    this.scene.add(this.player.camera)
+    this.renderer.gl.toneMappingExposure = 1.18
+    this.loop = new GameLoop(
+      {
+        beforeFrame: frame => this.beforeFrame(frame),
+        step: dt => this.step(dt),
+        render: (alpha, frame) => this.render(alpha, frame),
+      },
+      60,
+    )
   }
 
-  get camera(): THREE.PerspectiveCamera {
-    return this.cam.camera
-  }
-
-  /** Begin (or restart) a run. `tutorial` shows first-time control hints. */
-  start(tutorial: boolean): void {
-    tuning.activate('run')
-    this.cores.reset()
-    this.fx.clear()
-    this.player.teleport(this.world.spawn)
-    this.player.facing = 0
-    this.cam.pitch = 0.42
-    this.cam.reset(this.world.spawn, 0)
-    this.run = { ...createRun(this.cores.total), unranked: tuning.unranked }
-    this.mode = 'playing'
-    this.input.endFrame()
-    this.input.takeLook()
-    this.tutorial = tutorial ? 'move' : null
-    this.tutorialLook = 0
-    this.tutorialStart.copy(this.world.spawn)
-    this.hooks.hint(this.tutorial)
-  }
-
-  pause(): void {
-    if (this.mode === 'playing') this.mode = 'paused'
-  }
-
-  resume(): void {
-    if (this.mode !== 'paused') return
-    this.mode = 'playing'
-    this.input.endFrame()
-    this.input.takeLook()
-  }
-
-  toTitle(): void {
-    this.mode = 'attract'
-    this.hooks.hint(null)
+  /** Carga modelos y deja en pantalla la sala de inicio con la cámara orbitando. */
+  async boot(onProgress: (fraction: number) => void): Promise<void> {
+    onProgress(0.35)
+    await Promise.all([this.world.preload(), this.player.load(this.assets)])
+    onProgress(0.85)
+    this.buildTitleScene()
+    onProgress(1)
+    this.loop.start()
   }
 
   setQuality(quality: Quality): void {
     this.renderer.applyQuality(quality)
+    this.world.applyQuality(quality)
     const size = this.renderer.shadowMapSize
-    const shadow = this.world.sun.shadow
+    const shadow = this.world.shaft.shadow
     shadow.map?.dispose()
     shadow.map = null
     shadow.mapSize.set(size, size)
-    // Shadow support is compiled into shaders: recompile after toggling shadows at runtime.
-    this.world.scene.traverse(obj => {
+    this.scene.traverse(obj => {
       const material = (obj as THREE.Mesh).material
       for (const m of Array.isArray(material) ? material : material ? [material] : []) m.needsUpdate = true
     })
   }
 
-  step(dt: number): void {
-    this.simTime += dt
-    // Presses are always consumed so a jump pressed in a menu never fires on resume.
-    const jumpPressed = this.input.consume('jump')
-    const dashPressed = this.input.consume('dash')
-    const playing = this.mode === 'playing'
-    const rage = playing && this.run.timeLeft <= CONFIG.drones.rageAt
+  applySettings(): void {
+    const d = this.deps.save.data
+    this.input.sensitivity = d.sensitivity
+    this.input.invertY = d.invertY
+    this.deps.audio.fromSave(d)
+    this.reducedMotion = d.reducedMotion
+    this.player.reducedMotion = d.reducedMotion
+    this.setQuality(d.quality)
+  }
 
-    this.world.stepMovers(this.simTime)
-    const events: PlayerEvent[] = []
-    if (playing) {
-      this.player.step(
-        dt,
-        {
-          moveX: this.input.move.x,
-          moveY: this.input.move.y,
-          sprint: this.input.held('sprint'),
-          jumpPressed,
-          jumpHeld: this.input.held('jump'),
-          dashPressed,
-        },
-        this.cam.yaw,
-        events,
-      )
+  // --- Pantallas ---------------------------------------------------------------------
+
+  private buildTitleScene(): void {
+    const built = this.world.build(1, 0, RUN_SEED)
+    this.roomPlan = roomsForLevel(1)
+    this.orbitCenter.set(0, 1.5, -built.spec.d / 4)
+    this.player.spawn(built.entry, built.entryYaw)
+    // Se guarda para que las capturas de prueba puedan reenquadrar la sala entera.
+    this.entryPoint.copy(built.entry)
+    this.player.setAimParts([])
+    this.world.setHeroMode('idle', new THREE.Vector3(0, 0, -built.spec.d / 4 + 1))
+    this.world.openExit(false)
+    this.input.unlockPointer()
+    this.deps.ui.setScreen('title')
+    this.screen = 'title'
+  }
+
+  /** `fresh = false` reanuda el progreso guardado (esa run no puntúa en la clasificación). */
+  async start(fresh = true): Promise<void> {
+    this.deps.audio.unlock()
+    this.deps.audio.startMusic('dungeon')
+    this.applySettings()
+    tuning.activate('run')
+    this.world.setHeroMode('off')
+    this.run = fresh ? createRun() : this.resumeSaved()
+    this.run.unranked = !fresh || tuning.unranked
+    this.ticket = null
+    this.submitError = false
+    this.screen = 'playing'
+    this.loop.paused = false
+    this.loop.resetAccumulator()
+    this.deps.ui.setScreen('playing')
+    this.deps.ui.setContinueVisible(false)
+    this.enterRoom(this.run.level, this.run.room)
+    this.deps.ui.toast(this.deps.i18n.t('run.entered', { level: levelName(this.run.level) }), 'info')
+    this.input.lockPointer()
+    if (!this.run.unranked) this.ticket = await this.deps.online.begin().catch(() => null)
+  }
+
+  pause(): void {
+    if (this.screen !== 'playing') return
+    this.screen = 'paused'
+    this.loop.paused = true
+    this.input.unlockPointer()
+    this.persist()
+    this.deps.ui.setScreen('paused')
+    this.deps.audio.play('ui')
+  }
+
+  resume(): void {
+    if (this.screen !== 'paused') return
+    this.screen = 'playing'
+    this.loop.paused = false
+    this.loop.resetAccumulator()
+    this.deps.ui.setScreen('playing')
+    this.input.lockPointer()
+    this.deps.audio.play('ui')
+  }
+
+  quitToTitle(): void {
+    if (this.run.phase === 'playing') this.persist()
+    this.screen = 'title'
+    this.loop.paused = false
+    this.buildTitleScene()
+    this.deps.ui.setContinueVisible(this.hasSave())
+  }
+
+  async restart(): Promise<void> {
+    this.clearSave()
+    await this.start(true)
+  }
+
+  hasSave(): boolean {
+    return !!this.deps.save.data.progress
+  }
+
+  /** Reenvía el tiempo de la última escapada (por si falló la red al terminar). */
+  async retrySubmit(): Promise<void> {
+    if (!this.lastSubmittedMs) return
+    const res = await this.deps.online.submit(this.ticket, this.lastSubmittedMs)
+    this.submitError = !!res.error
+    if (!res.error) this.deps.ui.showRank(res.rank, res.total)
+  }
+
+  async refreshBoard(limit = 10): Promise<BoardRow[]> {
+    const rows = await this.deps.online.top(limit)
+    this.deps.ui.setBoard(rows, this.deps.i18n.t('board.title'))
+    return rows
+  }
+
+  // --- Bucle -------------------------------------------------------------------------
+
+  private beforeFrame(frameSeconds: number): void {
+    this.input.update(frameSeconds)
+    if (this.input.consume('pause')) {
+      if (this.screen === 'playing') this.pause()
+      else if (this.screen === 'paused') this.resume()
     }
-    this.drones.step(dt, rage)
-    this.physics.step(dt)
-    if (!playing) return
-    this.run.unranked ||= tuning.unranked
+    if (this.screen === 'title' && this.input.consume('confirm')) void this.start(true)
+    if (this.screen === 'won' || this.screen === 'lost') this.input.consume('confirm')
+  }
 
-    const pos = this.player.position
-    for (const e of events) this.onPlayerEvent(e, pos)
-
-    for (const at of this.cores.collect(pos, CONFIG.player.radius + 0.75)) {
-      const result = collect(this.run)
-      this.run = result.state
-      this.audio.play('pickup')
-      this.fx.burst(at, '#ffd35c', 26, 7)
-      const combo = this.run.combo > 1 ? `  ×${this.run.combo}` : ''
-      this.hooks.popup(`+${result.points}${combo}`, this.project(at), 'score')
-      if (this.tutorial === 'cores') {
-        this.advanceTutorial(null)
-        this.hooks.tutorialDone()
+  private step(dt: number): void {
+    this.time += dt
+    // El fundido de sala avanza con tiempo real: si dependiera de `pushHud` (10 Hz)
+    // se estiraría unos segundos en máquinas con pocos FPS y la sala quedaría en negro.
+    if (this.fadeDir !== 0) {
+      this.fade = Math.max(0, Math.min(1, this.fade + this.fadeDir * dt * 2.6))
+      if (this.fade <= 0.001) {
+        this.fade = 0
+        this.fadeDir = 0
       }
     }
-
-    const hitFrom = this.drones.hits(pos, CONFIG.player.radius)[0]
-    if (hitFrom) {
-      const result = damage(this.run)
-      if (result.hurt) {
-        this.run = result.state
-        this.player.knockback(hitFrom)
-        this.onHurt(pos)
-      }
-    }
-
-    if (pos.y < CONFIG.run.killY) {
-      this.run = damage(this.run, true).state
-      this.onHurt(pos)
-      if (this.run.phase === 'playing') {
-        this.player.teleport(this.player.safe)
-        this.cam.reset(this.player.safe)
-      }
+    if (this.screen !== 'playing') {
+      // En el título la mazmorra sigue viva: llamas, polvo, héroe animado.
+      this.world.step(dt, this.player.position, false)
+      this.fx.update(dt)
+      this.physics.step(dt)
+      return
     }
 
     this.run = tick(this.run, dt)
-    this.updateTutorial(pos)
-    if (this.run.phase !== 'playing') {
-      this.mode = 'ended'
-      this.hooks.hint(null)
-      this.audio.play(this.run.phase === 'won' ? 'win' : 'lose')
-      if (this.run.phase === 'won') this.fx.burst(pos.clone().setY(pos.y + 1), '#7ef9ff', 60, 10)
-      this.hooks.end(this.run)
+    const ev = this.player.step(dt)
+    this.handlePlayerEvents(ev)
+
+    const wstep = this.world.step(dt, this.player.position, this.run.phase === 'playing')
+    // Los cuerpos cinemáticos (CHIRUZ y los enemigos) solo se materializan al avanzar Rapier:
+    // `player.step` y `world.step` piden su siguiente traslación, aquí se integra.
+    this.physics.step(dt)
+    this.applyEnemyEvents(wstep.enemy)
+    this.applyPuzzleEvents(wstep.puzzle)
+    for (const picked of wstep.picked) this.collect(picked.kind, picked.at)
+    if (wstep.crossed) this.crossDoor()
+
+    // Objetivo cumplido: el cerrojo cede solo.
+    if (this.world.current && !this.world.current.isExit && this.world.solved) this.world.openExit(true)
+    if (this.world.current?.isExit && this.world.solved) this.world.openExit(true)
+
+    this.world.syncCarry('crystal', this.run.crystalsIn)
+    this.fx.update(dt)
+
+    if (this.run.phase === 'lost') this.onLost()
+
+    this.saveTimer += dt
+    if (this.saveTimer > 6) {
+      this.saveTimer = 0
+      this.persist()
     }
   }
 
-  render(alpha: number, frameSeconds: number): void {
-    this.time += frameSeconds
-    this.physics.sync(alpha)
-    const target = this.player.root.position
-    if (this.mode === 'attract') {
-      // Slow establishing orbit around the archipelago; the title menu sits on the left third.
-      const t = this.time * 0.045 + 0.9
-      const cam = this.cam.camera
-      cam.position.set(Math.sin(t) * 34, 15 + Math.sin(this.time * 0.2) * 1.5, -8 + Math.cos(t) * 34)
-      cam.lookAt(Math.sin(t + 1.9) * 6, 3, -8 + Math.cos(t + 1.9) * 6)
+  private handlePlayerEvents(ev: ReturnType<Player['step']>): void {
+    if (ev.jumped) {
+      tuning.activate('jump')
+      this.deps.audio.play('jump')
+      this.fx.emit({ at: this.player.position.clone().setY(this.player.feet + 0.1), count: 8, color: '#b9a888', speed: 1.2, spread: 0.4, life: 0.4, gravity: -2, size: 0.12 })
+    }
+    if (ev.landed > 0.2) {
+      this.deps.audio.play('land')
+      this.fx.emit({ at: this.player.position.clone().setY(this.player.feet + 0.06), count: 10, color: '#a89a7a', speed: 1.4, spread: 0.3, life: 0.35, gravity: -2.5, size: 0.14 })
+    }
+    if (ev.dashed) {
+      tuning.activate('dash')
+      this.deps.audio.play('dash')
+      this.fx.emit({ at: this.player.eye.clone(), count: 16, color: this.accent(), speed: 2.4, spread: 0.9, life: 0.45, gravity: -0.5, size: 0.14 })
+    }
+    if (ev.strike) {
+      tuning.activate('strike')
+      this.deps.audio.play('swing')
+      const events = this.world.strike(this.player.eye, this.player.forward)
+      this.applyEnemyEvents(events)
+    }
+    if (ev.interacted && ev.aim) {
+      this.lastPart = ev.aim.part
+      this.applyPuzzleEvents(this.world.interact(ev.aim.part, this.player.position))
+    }
+    this.aimPrompt = ev.aim ? this.promptFor(ev.aim.part) : null
+  }
+
+  private applyEnemyEvents(events: EnemyEvent[]): void {
+    for (const e of events) {
+      if (e.type === 'hitPlayer') {
+        this.hurt(e.damage, e.from)
+      } else if (e.type === 'died') {
+        const res = onKill(this.run, e.fragment)
+        this.run = res.state
+        this.world.dropLoot(e.at, e.fragment, res.coins)
+        this.deps.audio.play('die')
+        this.deps.ui.hitMarker()
+        this.fx.emit({ at: e.at.clone().setY(e.at.y + 0.9), count: 24, color: this.enemyColor(e.kind), speed: 2.4, spread: 1, life: 0.9, gravity: -2, size: 0.18 })
+        if (e.kind === 'boss') {
+          this.deps.ui.toast(this.deps.i18n.t('boss.down'), 'good')
+          this.deps.audio.setMusicMood('dungeon')
+        }
+      } else if (e.type === 'shoot') {
+        this.deps.audio.play('shoot')
+      } else if (e.type === 'sound') {
+        if (e.name === 'hurt') this.deps.audio.play('hit')
+        else if (e.name === 'die') this.deps.audio.play('die')
+        else if (e.name === 'swing' || e.name === 'growl') this.deps.audio.play(e.name)
+        else this.deps.audio.play('ui')
+      }
+    }
+  }
+
+  private applyPuzzleEvents(events: PuzzleEvent[]): void {
+    for (const e of events) {
+      if (e.type === 'solved') {
+        this.run = { ...this.run, puzzlesSolved: this.run.puzzlesSolved + 1 }
+        this.world.openExit(true)
+        this.deps.audio.play('solve')
+        this.deps.ui.setHint(null)
+        this.deps.ui.toast(this.deps.i18n.t('puzzle.solved'), 'good')
+        this.deps.ui.flash('solve')
+        this.fx.emit({ at: new THREE.Vector3(0, 1.4, -(this.world.current?.d ?? 12) / 2), count: 40, color: this.accent(), speed: 3, spread: 0.6, life: 1.2, gravity: -1, size: 0.2 })
+      } else if (e.type === 'hint') {
+        this.deps.ui.toast(this.deps.i18n.t(e.key), 'info')
+      } else if (e.type === 'progress') {
+        this.deps.ui.flash('pickup')
+        this.deps.audio.play('ui')
+      } else {
+        this.deps.audio.play(e.name)
+      }
+    }
+  }
+
+  private collect(kind: PickupKind, at: THREE.Vector3): void {
+    if (kind === 'coin') {
+      this.run = pickup(this.run, 'coin')
+      this.deps.audio.play('pickup')
+      this.fx.emit({ at, count: 6, color: '#ffd27a', speed: 1.4, life: 0.4, gravity: -1, size: 0.12 })
+    } else if (kind === 'fragment') {
+      const before = this.run.fragments
+      this.run = pickup(this.run, 'fragment')
+      if (this.run.fragments > before) {
+        this.deps.audio.play('fragment')
+        this.deps.ui.flash('solve')
+        this.deps.ui.toast(this.deps.i18n.t('run.fragment', { n: this.run.fragments, total: this.run.fragmentsNeeded }), 'good')
+      }
     } else {
-      const look = this.mode === 'playing' ? this.input.takeLook() : { x: 0, y: 0 }
-      if (this.mode === 'playing' && this.tutorial === 'look') {
-        // Measure total movement, so slow input and high refresh rates can complete the hint.
-        this.tutorialLook += Math.abs(look.x) + Math.abs(look.y)
-        if (this.tutorialLook > 0.05) this.advanceTutorial('jump')
+      // El tope lo ponen las reglas (3 por sala), no los fragmentos de la llave.
+      this.run = pickup(this.run, 'crystal')
+      this.deps.audio.play('crystal')
+      this.deps.ui.flash('pickup')
+    }
+  }
+
+  private hurt(amount: number, from: THREE.Vector3): void {
+    if (this.run.phase !== 'playing') return
+    const res = damage(this.run, amount)
+    if (!res.hurt) return
+    this.run = res.state
+    this.player.knockback(from)
+    this.deps.audio.play('hurt')
+    this.deps.ui.flash('damage')
+    this.fx.emit({ at: this.player.eye.clone(), count: 14, color: '#ff5a4a', speed: 1.8, spread: 1, life: 0.5, gravity: -2, size: 0.14 })
+  }
+
+  // --- Salas -------------------------------------------------------------------------
+
+  private enterRoom(level: number, room: number): void {
+    const built = this.world.build(level, room, RUN_SEED)
+    this.roomPlan = roomsForLevel(level)
+    this.pendingPuzzle = built.puzzleKind
+    this.player.spawn(built.entry, built.entryYaw)
+    this.player.setAimParts(this.world.aimParts())
+    this.orbitCenter.copy(built.entry)
+    // Misma posición de aparición, guardada: las capturas de la prueba de humo vuelven aquí
+    // después de andar, para enseñar la sala entera en vez de un primer plano del muro.
+    this.entryPoint.copy(built.entry)
+    this.deps.ui.setHint(built.hintKey ? this.deps.i18n.t(built.hintKey) : null)
+    this.deps.ui.setRoomTitle(this.deps.i18n.t('hud.room') + ` ${room + 1}/${this.run.rooms}`, this.deps.i18n.t(`room.${built.spec.kind}`))
+    this.fade = 1
+    this.fadeDir = -1
+
+    if (built.spec.kind === 'boss') {
+      this.deps.audio.setMusicMood('boss')
+      this.deps.audio.play('growl')
+    } else {
+      this.deps.audio.setMusicMood('dungeon')
+    }
+
+    // En la última puerta, si faltan fragmentos aparecen en la propia sala: nunca hay bloqueo duro.
+    if (built.spec.isExit && level >= CONFIG.run.maxLevel && this.run.fragments < this.run.fragmentsNeeded) {
+      const missing = this.run.fragmentsNeeded - this.run.fragments
+      this.world.placeKeyFragments(missing)
+      this.deps.ui.toast(this.deps.i18n.t('run.fragmentsMissing', { n: missing }), 'info')
+    }
+  }
+
+  private crossDoor(): void {
+    const spec = this.world.current
+    if (!spec) return
+    const lastLevel = this.run.level >= CONFIG.run.maxLevel
+
+    if (spec.isExit && lastLevel) {
+      if (this.run.fragments < this.run.fragmentsNeeded) {
+        this.deps.ui.toast(this.deps.i18n.t('run.fragmentsMissing', { n: this.run.fragmentsNeeded - this.run.fragments }), 'bad')
+        this.deps.audio.play('door')
+        return
       }
-      this.cam.update(target, look, frameSeconds, false, this.reducedMotion)
+      this.run = escape(this.run)
+      this.onWon()
+      return
     }
-    this.player.animate(frameSeconds, this.time, this.run.invulnerable > 0 && this.mode === 'playing', this.groundBelow(target))
-    this.cores.animate(frameSeconds)
-    this.drones.animate(frameSeconds, this.mode === 'playing' && this.run.timeLeft <= CONFIG.drones.rageAt)
-    this.fx.update(frameSeconds)
-    this.world.update(frameSeconds, target)
-    this.renderer.render(this.world.scene, this.cam.camera)
+
+    const next = advanceRoom(this.run, this.roomPlan)
+    if (next.entered) {
+      this.run = next.state
+      this.enterRoom(this.run.level, this.run.room)
+      this.deps.audio.play('door')
+      return
+    }
+
+    // Se cruzó la puerta del nivel: se desciende al siguiente.
+    if (spec.isExit) {
+      this.run = { ...this.run, levelTimes: [...this.run.levelTimes, Math.round(this.run.elapsed)] }
+      this.deps.audio.play('win')
+    }
+    const level = Math.min(CONFIG.run.maxLevel, this.run.level + 1)
+    const plan = roomsForLevel(level)
+    this.run = { ...this.run, level, room: spec.isExit ? 0 : this.run.room, rooms: plan.length, roomKind: plan[spec.isExit ? 0 : this.run.room], crystalsIn: 0 }
+    this.deps.ui.toast(this.deps.i18n.t('run.newLevel', { level: levelName(level) }), 'good')
+    this.enterRoom(this.run.level, this.run.room)
+    this.deps.audio.play('door')
   }
 
-  /** Direction to the nearest remaining core relative to the camera (HUD compass). */
-  compass(): Compass | null {
-    const pos = this.player.root.position
-    let best: THREE.Vector3 | undefined
-    let bestD = Infinity
-    for (const c of this.cores.remaining()) {
-      const d = c.distanceToSquared(pos)
-      if (d < bestD) {
-        bestD = d
-        best = c
+  private onWon(): void {
+    if (this.screen === 'won') return
+    this.screen = 'won'
+    this.loop.paused = true
+    this.input.unlockPointer()
+    this.deps.audio.play('win')
+    this.clearSave()
+    const ms = escapeTimeMs(this.run)
+    this.lastSubmittedMs = ms
+    if (this.run.bestTime === 0 || ms < this.run.bestTime) {
+      this.run = { ...this.run, bestTime: ms }
+      this.deps.save.update({ bestTime: ms })
+    }
+    const summary: RunSummary = {
+      time: formatClock(this.run.elapsed),
+      score: finalScore(this.run),
+      stars: stars(this.run),
+      coins: this.run.coins,
+      kills: this.run.kills,
+      puzzles: this.run.puzzlesSolved,
+      levels: this.run.level,
+    }
+    this.deps.ui.showSummary(summary)
+    this.deps.ui.setScreen('won')
+    if (this.run.unranked) {
+      this.deps.ui.showRank(undefined, undefined)
+      return
+    }
+    void this.deps.online.submit(this.ticket, ms).then(res => {
+      this.submitError = !!res.error
+      if (res.error) this.deps.ui.showRank(undefined, undefined)
+      else this.deps.ui.showRank(res.rank, res.total)
+    })
+  }
+
+  private onLost(): void {
+    if (this.screen === 'lost') return
+    this.screen = 'lost'
+    this.loop.paused = true
+    this.input.unlockPointer()
+    this.deps.audio.play('lose')
+    this.deps.ui.showSummary({
+      time: formatClock(this.run.elapsed),
+      score: finalScore(this.run),
+      stars: 0,
+      coins: this.run.coins,
+      kills: this.run.kills,
+      puzzles: this.run.puzzlesSolved,
+      levels: this.run.level,
+    })
+    this.deps.ui.setScreen('lost')
+    this.clearSave()
+  }
+
+  // --- HUD / persistencia ------------------------------------------------------------
+
+  private pushHud(): void {
+    const boss = this.world.bossHealth()
+    const state: HudState = {
+      health: Math.round(this.run.health),
+      maxHealth: this.run.maxHealth,
+      fragments: this.run.fragments,
+      fragmentsNeeded: this.run.fragmentsNeeded,
+      crystals: this.run.crystalsIn,
+      coins: this.run.coins,
+      kills: this.run.kills,
+      puzzles: this.run.puzzlesSolved,
+      level: this.run.level,
+      levelName: levelName(this.run.level),
+      room: this.run.room + 1,
+      rooms: this.run.rooms,
+      enemies: this.world.alive,
+      time: formatClock(this.run.elapsed),
+      objective: this.objective(),
+      prompt: this.aimPrompt,
+      boss: boss ? { current: Math.round(boss.current), max: boss.max } : null,
+      transition: this.fade,
+    }
+    this.deps.ui.setHud(state)
+  }
+
+  private objective(): string {
+    const spec = this.world.current
+    if (!spec) return ''
+    if (spec.isExit && this.run.level >= CONFIG.run.maxLevel) {
+      return this.run.fragments >= this.run.fragmentsNeeded ? this.deps.i18n.t('obj.escape') : this.deps.i18n.t('obj.fragments', { n: this.run.fragmentsNeeded - this.run.fragments })
+    }
+    if (this.pendingPuzzle && !this.world.puzzleSolved) return this.deps.i18n.t('obj.puzzle')
+    if (this.world.alive > 0) return this.deps.i18n.t('obj.enemies', { n: this.world.alive })
+    return this.deps.i18n.t('obj.open')
+  }
+
+  private promptFor(part: string): string | null {
+    const kind = part.split(':')[0]
+    const key = `prompt.${kind}`
+    const text = this.deps.i18n.t(key)
+    return text === key ? this.deps.i18n.t('prompt.slot') : text
+  }
+
+  private accent(): string {
+    return this.world.current?.theme.rune ?? '#7ef9ff'
+  }
+
+  private enemyColor(kind: string): string {
+    if (kind === 'skeleton') return '#e6dfc4'
+    if (kind === 'slime') return '#8ef0a0'
+    if (kind === 'bat') return '#b78cff'
+    return '#ff7a45'
+  }
+
+  private render(alpha: number, frameSeconds: number): void {
+    this.physics.sync(alpha)
+    if (this.screen === 'title') {
+      // Órbita lenta alrededor de la sala de inicio con el héroe animado en el centro.
+      this.orbit += frameSeconds * 0.16
+      const r = 6.2
+      this.player.camera.position.set(
+        this.orbitCenter.x + Math.sin(this.orbit) * r,
+        2.4 + Math.sin(this.orbit * 0.8) * 0.4,
+        this.orbitCenter.z + Math.cos(this.orbit) * r,
+      )
+      this.player.camera.lookAt(this.orbitCenter)
+      if (Math.abs(this.player.camera.fov - 58) > 0.1) {
+        this.player.camera.fov = 58
+        this.player.camera.updateProjectionMatrix()
       }
+      this.world.setHeroMode('idle')
+    } else if (this.screen === 'won') {
+      this.world.setHeroMode('win')
+      this.player.render(alpha, frameSeconds)
+    } else {
+      this.player.render(alpha, frameSeconds)
     }
-    if (!best) return null
-    const toCore = Math.atan2(-(best.x - pos.x), -(best.z - pos.z))
-    let angle = toCore - this.cam.yaw
-    angle = Math.atan2(Math.sin(angle), Math.cos(angle))
-    return { angle, distance: Math.sqrt(bestD), rise: best.y - pos.y }
-  }
+    this.renderer.render(this.scene, this.player.camera)
 
-  private onPlayerEvent(e: PlayerEvent, pos: THREE.Vector3): void {
-    const feet = pos.clone().setY(pos.y - CONFIG.player.halfHeight - CONFIG.player.radius)
-    if (e.type === 'jump') {
-      this.audio.play('jump')
-      this.fx.puff(feet, 0.3)
-      if (this.tutorial === 'jump') this.advanceTutorial('dash')
-    } else if (e.type === 'land') {
-      this.audio.play('land')
-      this.fx.puff(feet, e.impact)
-      if (e.impact > 0.5) this.cam.addShake(e.impact * 0.5)
-    } else if (e.type === 'dash') {
-      this.audio.play('dash')
-      this.fx.burst(pos, '#7ef9ff', 10, 3)
-      if (this.tutorial === 'dash') this.advanceTutorial('cores')
+    this.hudTimer += frameSeconds
+    if (this.hudTimer > 0.1) {
+      this.hudTimer = 0
+      if (this.screen === 'playing' || this.screen === 'paused') this.pushHud()
     }
   }
 
-  private onHurt(pos: THREE.Vector3): void {
-    this.audio.play('hurt')
-    this.cam.addShake(0.8)
-    this.fx.burst(pos, '#ff4d6d', 30, 8)
-    this.hooks.hurt()
-    this.hooks.popup(`-1`, this.project(pos.clone().setY(pos.y + 1)), 'hurt')
+  private persist(): void {
+    if (this.run.phase !== 'playing') return
+    const progress: Progress = {
+      level: this.run.level,
+      room: this.run.room,
+      health: Math.round(this.run.health),
+      fragments: this.run.fragments,
+      crystalsIn: this.run.crystalsIn,
+      coins: this.run.coins,
+      kills: this.run.kills,
+      puzzlesSolved: this.run.puzzlesSolved,
+      elapsed: Math.round(this.run.elapsed * 10) / 10,
+      unranked: true,
+    }
+    this.deps.save.update({ progress })
+    this.deps.ui.setContinueVisible(true)
   }
 
-  private updateTutorial(pos: THREE.Vector3): void {
-    if (this.tutorial === 'move' && pos.distanceTo(this.tutorialStart) > 2.5) this.advanceTutorial(this.input.method === 'touch' ? 'jump' : 'look')
+  private clearSave(): void {
+    this.deps.save.update({ progress: undefined })
+    this.deps.ui.setContinueVisible(false)
   }
 
-  private advanceTutorial(next: Hint | null): void {
-    this.tutorial = next
-    this.tutorialLook = 0
-    this.hooks.hint(next)
+  private resumeSaved(): RunState {
+    const raw = this.deps.save.data.progress
+    if (!raw) return createRun()
+    return runFromSave(raw)
   }
 
-  private groundBelow(p: THREE.Vector3): number | null {
-    this.down.origin = { x: p.x, y: p.y, z: p.z }
-    const hit = this.physics.world.castRay(this.down, 30, true, undefined, undefined, this.player.collider)
-    return hit ? p.y - hit.timeOfImpact : null
+  get hudScreen(): Screen {
+    return this.screen
   }
 
-  project(world: THREE.Vector3): { x: number; y: number } {
-    const v = world.clone().project(this.cam.camera)
-    const canvas = this.renderer.canvas
-    return { x: ((v.x + 1) / 2) * canvas.clientWidth, y: ((1 - v.y) / 2) * canvas.clientHeight }
+  dispose(): void {
+    this.loop.stop()
+    this.deps.audio.stopMusic()
+    this.input.dispose()
+    this.world.clear()
+    this.player.dispose()
+    this.fx.dispose(this.scene)
+    this.physics.dispose()
+    this.renderer.gl.dispose()
   }
 }

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 2,
+  "title": "CHIRUZ: Escape de la Mazmorra",
+  "description": "Aventura en primera persona dentro de una mazmorra de fantasía oscura. Las salas cambian cada vez que avanzas: pisa placas, alinea runas, empuja bloques, enciende antorchas y resuelve los seis retos de la cripta mientras esqueletos, slimes, murciélagos y el Guardián intentan frenarte. Reúne los tres fragmentos de la llave y escapa antes de que el reloj te alcance. Con inicio de sesión de Manus y clasificación global por tiempo de escape.",
+  "defaultCaptions": {
+    "x": "He escapado de la mazmorra en CHIRUZ: Escape de la Mazmorra 🗝️ primera persona, 6 puzles, esqueletos y un Guardián jefe. ¿Bates mi tiempo en la clasificación global?",
+    "facebook": "CHIRUZ: Escape de la Mazmorra es un juego 3D en primera persona que corre en el navegador. Salas que cambian al avanzar, seis tipos de puzles, esqueletos, slimes, murciélagos y un guardián jefe. Recoge los tres fragmentos de la llave y escapa antes de que se agote el tiempo; tu marca entra en la clasificación global.",
+    "reddit": "He estado desarrollando CHIRUZ: Escape de la Mazmorra, un dungeon crawler en primera persona para WebGL (Three.js + Rapier). Las salas se generan de nuevo al cruzar el rastrillo, hay seis tipos de puzle (placas, runas, bloques, antorchas, cristales y el sello del jefe) y clasificación global por tiempo de escape. Cualquier comentario es bienvenido.",
+    "discord": "CHIRUZ: Escape de la Mazmorra 🗝️ — aventura 3D en primera persona en el navegador: salas cambiantes, seis puzles, guardián jefe y clasificación global por tiempo de escape. Entra y compite por el mejor crono."
+  },
+  "assets": {
+    "og": "assets/share/og.png",
+    "favicon": "assets/share/favicon.png"
+  }
+}
