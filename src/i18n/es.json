@@ -71,6 +71,8 @@
   "prompt.orb": "Estatua",
   "prompt.brazier": "Brasero",
   "prompt.keyhole": "Cerradura",
+  "prompt.egg": "Huevo extraño",
+  "easteregg.dialog": "No se queden calvo como yo",
   "win.title": "¡Has escapado!",
   "win.subtitle": "La mazmorra vuelve a cerrarse detrás de ti.",
   "win.time": "Tiempo de escape",

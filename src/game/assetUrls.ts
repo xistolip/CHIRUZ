@@ -6,6 +6,7 @@ const LOCK = {
   chiruz: '/manus-storage/game/sha256/4c254a3e8fe5e3a3ec0089dba647e63394ccc13ad029dc8c267851936b05d8d4.glb',
   chiruzAnim: '/manus-storage/game/sha256/a29362fd439c4bfdac87a83c9a63dc35f44a326ad7852774cc5403cea615a170.glb',
   chiruzRig: '/manus-storage/game/sha256/0f8e78953f67dec2093ed148d828628eb0c65a9b517ad0c5a728e9ab27c7a4ab.glb',
+  chiruzSecret: '/manus-storage/game/sha256/a6d7e2b63db1654b0eccf45836ca9a27f84749a1fc292614b49c8e73078b2a10.glb',
   espada: '/manus-storage/game/sha256/746b0088f49b9713621a8565bcad52160ec9915bdbe3ce9380618cf5f0e4e0b1.glb',
   esqueleto: '/manus-storage/game/sha256/b3b9795ab57b5883329c90f62bd6bf7e177eb60aecec8484802ae0f77588bf8f.glb',
   esqueletoAnim: '/manus-storage/game/sha256/630ad43d3b23f5ee4a9bac1ed4fb10906a9da51a2f4b53f2cf231b7572626d8e.glb',

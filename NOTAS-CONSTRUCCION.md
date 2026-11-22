@@ -53,3 +53,10 @@ Simulación solo en `step` (60 Hz); visualeo en `render` con `alpha`; no tocar `
 - **Compartición lista**: `game-sharing.json` (schemaVersion 2, título/descripción/captions en español) + `assets/share/og.png` (1200×630, con «CHIRUZ» rotulado) y `assets/share/favicon.png` (128×128, probado a 32×32). `webdev.config POST game/sharing/prepare` instaló `scripts/manus-game-sharing/build.mjs` en el build; origen publicado `https://chiruz-knbccrzu.manus.game`. `dist/index.html` ya lleva `rel=icon` al PNG con hash, `og:image`/`twitter:image` con tamaño, tipo y alt.
 - Favicon vectorial propio en `public/favicon.svg` (rastrillo + fragmento de llave dorado), sustituyendo la moneda genérica del starter.
 - Sondas temporales borradas (`tmp-dbg-*.mjs`, `tmp-probe-*.mjs`). Estado: `tsc` 0 errores, 248 tests verdes, `pnpm build` OK con sharing.
+
+## Easter egg de la primera sala
+- Se añadió `src/game/easterEgg.ts`, aislado de enemigos, vida, puzles, botín, cronómetro y clasificación.
+- En nivel 1, sala 0 aparece un huevo raycasteable (`egg:0`) con collider estático. Al pulsar E se oculta, aparece el personaje y emite un único evento narrativo.
+- El diálogo español exacto es `No se queden calvo como yo`, mostrado mediante toast HUD; `scripts/smoke.mjs` comprueba huevo, personaje visible, caminata y texto.
+- El modelo original se conserva en `assets/models/chiruz-secret.glb`; el modelo bípeda riggeado y sincronizado es `assets/models/chiruz-secret-rigged.glb` (asset lock `a6d7e2b63db1654b0eccf45836ca9a27f84749a1fc292614b49c8e73078b2a10`).
+- La evaluación de rigging confirmó `riggable=true`, `biped`. La generación externa de clips `idle`/`walk` no se ejecutó por saldo insuficiente (52 créditos requeridos, 21 disponibles, sin cobro); mientras tanto el personaje usa el rig, avance en sitio y una pose procedural de brazos/piernas cuando el GLB no trae clips.

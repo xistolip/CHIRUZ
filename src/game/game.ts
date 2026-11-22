@@ -28,7 +28,8 @@ import {
   type RoomKind,
   type RunState,
 } from './rules'
-import { Dungeon } from './world'
+import { Dungeon, type WorldInteractionEvent } from './world'
+import { EASTER_EGG_PART } from './easterEgg'
 import { Player } from './player'
 import { Particles } from './fx'
 import { tuning } from './tuning'
@@ -330,9 +331,10 @@ export class Game {
     }
     if (ev.interacted && ev.aim) {
       this.lastPart = ev.aim.part
-      this.applyPuzzleEvents(this.world.interact(ev.aim.part, this.player.position))
+      this.applyWorldInteractionEvents(this.world.interact(ev.aim.part, this.player.position))
+      this.player.setAimParts(this.world.aimParts())
     }
-    this.aimPrompt = ev.aim ? this.promptFor(ev.aim.part) : null
+    this.aimPrompt = ev.aim && !(ev.interacted && ev.aim.part === EASTER_EGG_PART) ? this.promptFor(ev.aim.part) : null
   }
 
   private applyEnemyEvents(events: EnemyEvent[]): void {
@@ -380,6 +382,20 @@ export class Game {
         this.deps.audio.play(e.name)
       }
     }
+  }
+
+  private applyWorldInteractionEvents(events: WorldInteractionEvent[]): void {
+    const puzzles: PuzzleEvent[] = []
+    for (const event of events) {
+      if (event.type === 'easterEgg') {
+        this.deps.audio.play('ui')
+        this.deps.ui.toast(this.deps.i18n.t('easteregg.dialog'), 'good')
+        this.fx.emit({ at: event.at, count: 18, color: this.accent(), speed: 1.8, spread: 0.6, life: 0.8, gravity: -0.8, size: 0.13 })
+      } else {
+        puzzles.push(event)
+      }
+    }
+    if (puzzles.length > 0) this.applyPuzzleEvents(puzzles)
   }
 
   private collect(kind: PickupKind, at: THREE.Vector3): void {

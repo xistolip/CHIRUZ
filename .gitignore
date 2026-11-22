@@ -17,3 +17,7 @@ shots/
 # Assets restored from assets.lock.json
 /assets/share/favicon.png
 /assets/share/og.png
+# Assets restored from assets.lock.json
+/assets/models/chiruz-secret-rigged.glb
+/assets/models/chiruz-secret-tpose.png
+/assets/models/chiruz-secret.glb

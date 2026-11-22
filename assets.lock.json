@@ -12,6 +12,27 @@
   },
   "bundles": {},
   "assets": {
+    "assets/models/chiruz-secret-rigged.glb": {
+      "path": "/manus-storage/game/sha256/a6d7e2b63db1654b0eccf45836ca9a27f84749a1fc292614b49c8e73078b2a10.glb",
+      "sha256": "sha256:a6d7e2b63db1654b0eccf45836ca9a27f84749a1fc292614b49c8e73078b2a10",
+      "size": 2735540,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/chiruz-secret-tpose.png": {
+      "path": "/manus-storage/game/sha256/24444c090e470d32f5242cf3e8c7cbbb368db66136dbcf033b6f344c211bc77f.png",
+      "sha256": "sha256:24444c090e470d32f5242cf3e8c7cbbb368db66136dbcf033b6f344c211bc77f",
+      "size": 4445206,
+      "assetType": "image",
+      "groupId": "models"
+    },
+    "assets/models/chiruz-secret.glb": {
+      "path": "/manus-storage/game/sha256/fa06a54f254348beca5d63632367796cc875f16e6b1f5591df4340ac42c12b4f.glb",
+      "sha256": "sha256:fa06a54f254348beca5d63632367796cc875f16e6b1f5591df4340ac42c12b4f",
+      "size": 2610880,
+      "assetType": "model",
+      "groupId": "models"
+    },
     "assets/models/chiruz.glb": {
       "path": "/manus-storage/game/sha256/4c254a3e8fe5e3a3ec0089dba647e63394ccc13ad029dc8c267851936b05d8d4.glb",
       "sha256": "sha256:4c254a3e8fe5e3a3ec0089dba647e63394ccc13ad029dc8c267851936b05d8d4",

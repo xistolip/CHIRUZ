@@ -48,6 +48,7 @@ const readState = page => page.evaluate(() => {
     run: { level: g.run.level, room: g.run.room, rooms: g.run.rooms, fragments: g.run.fragments, needed: g.run.fragmentsNeeded, health: Math.round(g.run.health), elapsed: g.run.elapsed, phase: g.run.phase },
     pos: { x: p.x, y: p.y, z: p.z },
     alive: g.world.alive,
+    easterEgg: { present: g.world.easterEggPresent, triggered: g.world.easterEggTriggered, visible: g.world.easterEggVisible, walking: g.world.easterEggWalking },
     hud: {
       time: document.querySelector('[data-hud-time]')?.textContent?.trim() ?? '',
       objective: document.querySelector('[data-hud-objective]')?.textContent?.trim() ?? '',
@@ -144,6 +145,34 @@ try {
   if (!models.espada) throw new Error('la espada GLB no se cargó: /manus-storage/ no está sirviendo los modelos')
   if (models.skinned < 1) throw new Error(`ningún modelo esquelético en escena (mallas: ${models.mesh})`)
   console.log(`smoke: modelos GLB — espada ${models.espada ? 'sí' : 'no'} · mallas esqueléticas ${models.skinned} · mallas totales ${models.mesh}`)
+
+  // Huevo de la primera sala: se apunta con la cámara y se pulsa E mediante el flujo real de
+  // Player.updateAim/handlePlayerEvents, no llamando directamente a world.interact.
+  await page.evaluate(() => {
+    const g = window.__game.game
+    const egg = g.world.easterEggPosition
+    if (!egg) throw new Error('no hay huevo en la primera sala')
+    const at = egg.clone()
+    at.z += 1.35
+    const dx = egg.x - at.x
+    const dz = egg.z - at.z
+    g.player.spawn(at, Math.atan2(-dx, -dz))
+    g.player.pitch = -0.3
+    g.player.setAimParts(g.world.aimParts())
+    for (let i = 0; i < 4; i += 1) g['step'](1 / 60)
+  })
+  await page.keyboard.press('KeyE')
+  await page.waitForTimeout(280)
+  const secret = await readState(page)
+  const dialogue = await page.locator('[data-toasts] .toast').allTextContents()
+  if (!secret.easterEgg.triggered || !secret.easterEgg.visible || !secret.easterEgg.walking) {
+    throw new Error(`el huevo no activó la caminata: ${JSON.stringify(secret.easterEgg)}`)
+  }
+  if (!dialogue.some(text => text.includes('No se queden calvo como yo'))) {
+    throw new Error(`falta el diálogo del personaje: ${JSON.stringify(dialogue)}`)
+  }
+  console.log(`smoke: easter egg visible y caminando · diálogo «No se queden calvo como yo»`)
+  await page.screenshot({ path: `${out}/02b-easter-egg.png` })
 
   // IMPORTANTE: se mide desde dentro del bucle del juego. Muestrear con idas y venidas al navegador
   // perdía el pico del salto (volar dura ~0,4 s y la latencia de CDP come más que eso), y si W se

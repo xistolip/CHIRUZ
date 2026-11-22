@@ -15,6 +15,7 @@ import { rng } from './rng'
 import { MODEL_URLS } from './assetUrls'
 import type { Particles } from './fx'
 import type { Gate, RoomSpec, Theme } from './types'
+import { EasterEgg, type EasterEggEvent } from './easterEgg'
 
 /**
  * La mazmorra: ensambla la sala generada (`room.ts`), su puzle (`puzzles.ts`), sus enemigos
@@ -28,6 +29,8 @@ export type WorldStep = {
   /** CHIRUZ cruzó la puerta de salida (solo puede ser true con el objetivo cumplido). */
   crossed: boolean
 }
+
+export type WorldInteractionEvent = PuzzleEvent | EasterEggEvent
 
 export type WorldDeps = {
   scene: THREE.Scene
@@ -69,6 +72,8 @@ export class Dungeon {
   private heroActions: Record<string, THREE.AnimationAction> = {}
   private heroMode: HeroMode = 'off'
   private heroClip = ''
+  private readonly easterEgg: EasterEgg
+  private easterEggCollider?: RCollider
   private dustTimer = 0
   private maxLights = 6
   private readonly tmpVec = new THREE.Vector3()
@@ -99,11 +104,13 @@ export class Dungeon {
 
     this.enemies = new Enemies({ scene, physics, assets: deps.assets, fx: deps.fx })
     this.pickups = new Pickups(scene, deps.fx)
+    this.easterEgg = new EasterEgg(scene, deps.assets)
   }
 
   /** Precarga modelos de enemigos y el héroe del título (una sola vez por sesión). */
   async preload(): Promise<void> {
     const tasks: Promise<unknown>[] = [this.enemies.preload()]
+    tasks.push(this.easterEgg.preload())
     tasks.push(
       this.deps.assets
         .gltf(MODEL_URLS.chiruzAnim)
@@ -176,6 +183,14 @@ export class Dungeon {
     }
 
     this.enemies.spawn(spec.enemies, this.theme, { w: spec.w, d: spec.d, h: spec.h })
+    if (level === 1 && room === 0) {
+      const x = -Math.min(2.6, spec.w / 2 - 1.6)
+      const z = spec.d / 2 - 3
+      const eggAt = new THREE.Vector3(x, 0, z)
+      this.easterEgg.build(eggAt, Math.min(spec.w / 2 - 1.4, 2.8), spec.theme)
+      this.easterEggCollider = this.deps.physics.addStaticBox(new THREE.Vector3(x, 0.38, z), new THREE.Vector3(0.72, 0.76, 0.72))
+      this.colliders.push(this.easterEggCollider)
+    }
     this.applyLights(this.shaft.shadow.mapSize.x >= 1024 ? this.maxLights : 4)
 
     return { spec, entry: built.entry.clone(), entryYaw: built.entryYaw, puzzleKind: spec.puzzle, hintKey: this.puzzle?.hintKey }
@@ -216,6 +231,7 @@ export class Dungeon {
 
     this.gate?.update(dt)
     for (const u of this.updaters) u(this.time, dt)
+    this.easterEgg.step(dt)
 
     if (playerAlive) {
       out.enemy = this.enemies.step(dt, { position: playerFeet, alive: playerAlive })
@@ -278,15 +294,30 @@ export class Dungeon {
   }
 
   /** Interacción con la pieza apuntada (tecla E). */
-  interact(part: string, playerFeet: THREE.Vector3): PuzzleEvent[] {
+  interact(part: string, playerFeet: THREE.Vector3): WorldInteractionEvent[] {
+    const secret = this.easterEgg.interact(part)
+    if (secret.length > 0) {
+      if (this.easterEggCollider) {
+        this.deps.physics.world.removeCollider(this.easterEggCollider, true)
+        this.colliders = this.colliders.filter(c => c !== this.easterEggCollider)
+        this.easterEggCollider = undefined
+      }
+      return secret
+    }
     if (!this.puzzle) return []
     return this.puzzle.interact(part, playerFeet)
   }
 
   /** Mallas de puzle para el raycast del jugador. */
   aimParts(): THREE.Object3D[] {
-    return this.puzzle ? this.puzzle.interactables : []
+    return [...this.easterEgg.interactables, ...(this.puzzle ? this.puzzle.interactables : [])]
   }
+
+  get easterEggPresent(): boolean { return this.easterEgg.present }
+  get easterEggTriggered(): boolean { return this.easterEgg.triggered }
+  get easterEggVisible(): boolean { return this.easterEgg.visible }
+  get easterEggWalking(): boolean { return this.easterEgg.walking }
+  get easterEggPosition(): THREE.Vector3 | null { return this.easterEgg.present ? this.easterEgg.position : null }
 
   get puzzleSolved(): boolean {
     return this.puzzle?.solved ?? false
@@ -396,8 +427,10 @@ export class Dungeon {
     }
     for (const c of this.colliders) world.removeCollider(c as Collider, true)
     this.colliders = []
+    this.easterEggCollider = undefined
     this.enemies.clear()
     this.pickups.clear()
+    this.easterEgg.clear()
     this.deps.fx.clear()
     this.disposeGroup(this.group)
     this.group.clear()
@@ -426,5 +459,6 @@ export class Dungeon {
       this.heroMixer?.stopAllAction()
       this.hero = undefined
     }
+    this.easterEgg.dispose()
   }
 }

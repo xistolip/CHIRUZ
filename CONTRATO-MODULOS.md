@@ -49,12 +49,16 @@ Estilo: comentarios en español, módulos pequeños y enfocados, sin `any` salvo
 - `src/game/rng.ts` — `rng(seed)`, `range`, `int`, `pick`, `shuffle`, tipo `Random`.
 - `src/game/types.ts` — `Theme`, `EnemyKind`, `EnemySpec`, `PropKind`, `PropSpec`, `NicheSpec`, `RoomSpec`,
   `ColliderSpec`, `BuiltRoom`, `Gate`, `PropBuild`. **No cambiar estos tipos** sin avisar: los usan todos los módulos.
-- `src/game/assetUrls.ts` — `MODEL_URLS.{chiruz,chiruzAnim,chiruzRig,espada,esqueleto,esqueletoAnim,esqueletoRig,guardian,guardianAnim,guardianRig,slime}`
+- `src/game/assetUrls.ts` — `MODEL_URLS.{chiruz,chiruzAnim,chiruzRig,chiruzSecret,espada,esqueleto,esqueletoAnim,esqueletoRig,guardian,guardianAnim,guardianRig,slime}`
   y `MODEL_CLIPS` (clips que trae cada GLB animado).
 - Modelo de esqueleto y guardián: GLB con rig bipedo tipo Mixamo (78 huesos, `L_Thigh`, `R_Foot`, raíz = último
   índice del skeleton). `chiruz_anim.glb` trae `idle, walk, run, slash, hurt`; `esqueleto_anim.glb` trae
   `idle, walk, slash, hurt`; `guardian_anim.glb` trae `idle, walk, run, slash`. `slime.glb` y `espada.glb` son estáticos.
   El frente habitual de glTF es `+Z`.
+
+- `src/game/easterEgg.ts` — `EasterEgg`: huevo visible e interactuable solo en nivel 1, sala 0; evento
+  `easterEgg` de activación única; personaje visual no hostil, con GLB bípeda clonado y recorrido en sitio.
+  No modifica reglas, puntuación, vida, enemigos, botín ni salas.
 
 ## Reglas de oro
 
