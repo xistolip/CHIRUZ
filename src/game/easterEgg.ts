@@ -241,7 +241,9 @@ export class EasterEgg {
       if (!mesh.isMesh) return
       mesh.castShadow = true
       mesh.receiveShadow = true
-      mesh.frustumCulled = false
+      // El personaje se desplaza como grupo; Three.js puede descartar sus mallas cuando
+      // quedan fuera de cámara, evitando trabajo mientras el secreto recorre la sala.
+      mesh.frustumCulled = true
     })
     const box = new THREE.Box3().setFromObject(model)
     const size = box.getSize(new THREE.Vector3())

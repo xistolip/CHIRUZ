@@ -75,6 +75,7 @@ export class Dungeon {
   private readonly easterEgg: EasterEgg
   private easterEggCollider?: RCollider
   private dustTimer = 0
+  private lightCullTimer = 0
   private maxLights = 6
   private readonly tmpVec = new THREE.Vector3()
 
@@ -342,7 +343,11 @@ export class Dungeon {
 
   /** Solo se encienden las llamas cercanas: el shader nunca paga más de `maxLights` luces. */
   private cullLights(playerFeet: THREE.Vector3): void {
-    if (this.lights.length > 0) {
+    // La selección de las llamas visibles no necesita ejecutarse a 60 Hz. Mantenerla a
+    // 10 Hz elimina ordenamientos y asignaciones continuos sin que el cambio sea perceptible.
+    this.lightCullTimer -= 1 / 60
+    if (this.lights.length > 0 && this.lightCullTimer <= 0) {
+      this.lightCullTimer = 0.1
       const near = this.lights.map(l => ({ l, d: l.getWorldPosition(this.tmpVec).distanceToSquared(playerFeet) }))
       near.sort((a, b) => a.d - b.d)
       for (let i = 0; i < near.length; i += 1) near[i].l.visible = i < this.maxLights
@@ -373,7 +378,9 @@ export class Dungeon {
       const mesh = o as THREE.Mesh
       if (mesh.isMesh) {
         mesh.castShadow = true
-        mesh.frustumCulled = false
+        // El frustum por defecto es seguro para el modelo estático y evita procesarlo cuando
+        // queda fuera de cámara durante la órbita de la pantalla de título.
+        mesh.frustumCulled = true
       }
     })
     const box = new THREE.Box3().setFromObject(model)

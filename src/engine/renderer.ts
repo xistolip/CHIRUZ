@@ -8,8 +8,10 @@ import type { Quality } from './save'
 type Preset = { pixelRatio: number; shadows: boolean; shadowMap: number; bloom: boolean; antialias: boolean }
 export const QUALITY_PRESETS: Record<Quality, Preset> = {
   low: { pixelRatio: 1, shadows: false, shadowMap: 512, bloom: false, antialias: false },
-  medium: { pixelRatio: 1.5, shadows: true, shadowMap: 1024, bloom: false, antialias: true },
-  high: { pixelRatio: 2, shadows: true, shadowMap: 2048, bloom: true, antialias: true },
+  // Valores moderados: mantienen AA y sombras, pero evitan renderizar muchos píxeles
+  // duplicados en móviles y portátiles con pantalla HiDPI.
+  medium: { pixelRatio: 1.25, shadows: true, shadowMap: 768, bloom: false, antialias: true },
+  high: { pixelRatio: 1.6, shadows: true, shadowMap: 1536, bloom: true, antialias: true },
 }
 
 /** Pick a starting quality from device hints; the player can override it in Settings. */
