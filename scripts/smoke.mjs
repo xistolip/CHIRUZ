@@ -48,7 +48,7 @@ const readState = page => page.evaluate(() => {
     run: { level: g.run.level, room: g.run.room, rooms: g.run.rooms, fragments: g.run.fragments, needed: g.run.fragmentsNeeded, health: Math.round(g.run.health), elapsed: g.run.elapsed, phase: g.run.phase },
     pos: { x: p.x, y: p.y, z: p.z },
     alive: g.world.alive,
-    easterEgg: { present: g.world.easterEggPresent, triggered: g.world.easterEggTriggered, visible: g.world.easterEggVisible, walking: g.world.easterEggWalking },
+    easterEgg: { present: g.world.easterEggPresent, triggered: g.world.easterEggTriggered, visible: g.world.easterEggVisible, walking: g.world.easterEggWalking, voiceLoaded: Boolean(g['easterEggVoice']) },
     hud: {
       time: document.querySelector('[data-hud-time]')?.textContent?.trim() ?? '',
       objective: document.querySelector('[data-hud-objective]')?.textContent?.trim() ?? '',
@@ -165,13 +165,13 @@ try {
   await page.waitForTimeout(280)
   const secret = await readState(page)
   const dialogue = await page.locator('[data-toasts] .toast').allTextContents()
-  if (!secret.easterEgg.triggered || !secret.easterEgg.visible || !secret.easterEgg.walking) {
+  if (!secret.easterEgg.triggered || !secret.easterEgg.visible || !secret.easterEgg.walking || !secret.easterEgg.voiceLoaded) {
     throw new Error(`el huevo no activó la caminata: ${JSON.stringify(secret.easterEgg)}`)
   }
-  if (!dialogue.some(text => text.includes('No se queden calvo como yo'))) {
-    throw new Error(`falta el diálogo del personaje: ${JSON.stringify(dialogue)}`)
+  if (dialogue.some(text => text.includes('calvo') || text.includes('champú'))) {
+    throw new Error(`el diálogo sigue apareciendo como texto: ${JSON.stringify(dialogue)}`)
   }
-  console.log(`smoke: easter egg visible y caminando · diálogo «No se queden calvo como yo»`)
+  console.log(`smoke: easter egg visible y caminando · voz original cargada · sin diálogo textual`)
   await page.screenshot({ path: `${out}/02b-easter-egg.png` })
 
   // IMPORTANTE: se mide desde dentro del bucle del juego. Muestrear con idas y venidas al navegador

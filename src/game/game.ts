@@ -99,6 +99,7 @@ export class Game {
   private orbitCenter = new THREE.Vector3(0, 1.5, -4)
   private pendingPuzzle: PuzzleKind | undefined
   private roomPlan: RoomKind[] = []
+  private easterEggVoice?: AudioBuffer
   /** Última pieza de puzle pulsada con E: sirve para no repetir el aviso. */
   lastPart: string | null = null
 
@@ -127,7 +128,11 @@ export class Game {
   /** Carga modelos y deja en pantalla la sala de inicio con la cámara orbitando. */
   async boot(onProgress: (fraction: number) => void): Promise<void> {
     onProgress(0.35)
-    await Promise.all([this.world.preload(), this.player.load(this.assets)])
+    await Promise.all([
+      this.world.preload(),
+      this.player.load(this.assets),
+      this.deps.audio.load('/audio/chiruz-secret-dialogue.ogg').then(buffer => { this.easterEggVoice = buffer }).catch(() => undefined),
+    ])
     onProgress(0.85)
     this.buildTitleScene()
     onProgress(1)
@@ -388,8 +393,8 @@ export class Game {
     const puzzles: PuzzleEvent[] = []
     for (const event of events) {
       if (event.type === 'easterEgg') {
-        this.deps.audio.play('ui')
-        this.deps.ui.toast(this.deps.i18n.t('easteregg.dialog'), 'good')
+        if (this.easterEggVoice) this.deps.audio.playBuffer(this.easterEggVoice, 'sfx')
+        else this.deps.audio.play('ui')
         this.fx.emit({ at: event.at, count: 18, color: this.accent(), speed: 1.8, spread: 0.6, life: 0.8, gravity: -0.8, size: 0.13 })
       } else {
         puzzles.push(event)

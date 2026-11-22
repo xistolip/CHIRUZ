@@ -19,7 +19,7 @@ type CharacterTemplate = {
   animations: THREE.AnimationClip[]
 }
 
-type PoseBone = { bone: THREE.Bone; baseX: number; phase: number; weight: number }
+type PoseBone = { bone: THREE.Bone; baseX: number; baseY: number; baseZ: number; phase: number; weight: number; kind: 'limb' | 'hip' }
 
 /**
  * Secreto de la primera sala: un huevo decorativo activa una aparición breve y no participa en
@@ -120,7 +120,14 @@ export class EasterEgg {
       const bob = Math.sin(this.elapsed * 11) * 0.035
       if (this.characterVisual) this.characterVisual.position.y = bob
       for (const pose of this.poseBones) {
-        pose.bone.rotation.x = pose.baseX + Math.sin(this.elapsed * 8.5 + pose.phase) * pose.weight
+        const swing = Math.sin(this.elapsed * 8.5 + pose.phase)
+        if (pose.kind === 'hip') {
+          pose.bone.rotation.y = pose.baseY + Math.sin(this.elapsed * 4.25 + Math.PI / 2) * 0.045
+          pose.bone.rotation.z = pose.baseZ + swing * 0.055
+        } else {
+          pose.bone.rotation.x = pose.baseX + swing * pose.weight
+          if (pose.weight < 0.3) pose.bone.rotation.z = pose.baseZ + Math.cos(this.elapsed * 8.5 + pose.phase) * 0.07
+        }
       }
     }
     if (t >= 1) {
@@ -214,11 +221,20 @@ export class EasterEgg {
     model.traverse((object: THREE.Object3D) => {
       if (object.type === 'Bone') {
         const name = object.name.toLowerCase()
+        const hip = /(pelvis|hip|waist)/.test(name)
         const leg = /(thigh|upleg|calf|leg|shin|foot)/.test(name)
         const arm = /(upperarm|forearm|arm|hand)/.test(name)
-        if (leg || arm) {
+        if (hip || leg || arm) {
           const left = /(left|_l|\.l|l_)/.test(name)
-          this.poseBones.push({ bone: object as THREE.Bone, baseX: object.rotation.x, phase: left ? 0 : Math.PI, weight: leg ? 0.42 : 0.24 })
+          this.poseBones.push({
+            bone: object as THREE.Bone,
+            baseX: object.rotation.x,
+            baseY: object.rotation.y,
+            baseZ: object.rotation.z,
+            phase: left ? 0 : Math.PI,
+            weight: leg ? (name.includes('calf') || name.includes('shin') ? 0.52 : 0.38) : 0.24,
+            kind: hip ? 'hip' : 'limb',
+          })
         }
       }
       const mesh = object as THREE.Mesh
