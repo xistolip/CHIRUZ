@@ -1,0 +1,23 @@
+node_modules/
+dist/
+shots/
+/.manus-webdev/preview-identity.json
+# Assets restored from assets.lock.json
+/assets/models/chiruz.glb
+/assets/models/chiruz_anim.glb
+/assets/models/chiruz_rig.glb
+/assets/models/espada.glb
+/assets/models/esqueleto.glb
+/assets/models/esqueleto_anim.glb
+/assets/models/esqueleto_rig.glb
+/assets/models/guardian.glb
+/assets/models/guardian_anim.glb
+/assets/models/guardian_rig.glb
+/assets/models/slime.glb
+# Assets restored from assets.lock.json
+/assets/share/favicon.png
+/assets/share/og.png
+# Assets restored from assets.lock.json
+/assets/models/chiruz-secret-rigged.glb
+/assets/models/chiruz-secret-tpose.png
+/assets/models/chiruz-secret.glb
