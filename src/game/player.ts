@@ -200,6 +200,19 @@ export class Player {
     this.syncEye()
   }
 
+  /** Corrige una desviación grande enviada por el referee sin perder la cámara ni el estado local. */
+  correctNetworkPosition(x: number, y: number, z: number, yaw: number): void {
+    const current = this.body.translation()
+    const to = { x, y: y + CONFIG.player.halfHeight + CONFIG.player.radius + 0.08, z }
+    this.body.setTranslation(to, true)
+    this.body.setNextKinematicTranslation(to)
+    this.root.position.set(to.x, to.y, to.z)
+    this.velocity.set(0, 0, 0)
+    this.yaw = yaw
+    this.syncEye()
+    if (Math.hypot(current.x - x, current.z - z) > 1.5) this.prevT = { x: to.x, y: to.y, z: to.z }
+  }
+
   /** Empuje al recibir daño: separa al jugador del atacante sin robar el control mucho tiempo. */
   knockback(from: THREE.Vector3, strength = 6): void {
     const away = this.position.sub(from).setY(0)

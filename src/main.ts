@@ -95,6 +95,10 @@ async function boot(): Promise<void> {
   let game!: Game
   const ui = new UI(root(), i18n, save, {
     onPlay: () => void game.start(true),
+    onVersus: () => void game.openVersus(),
+    onCreateVersus: () => void game.createVersusRoom(),
+    onJoinVersus: room => void game.joinVersusRoom(room),
+    onRematchVersus: () => game.rematchVersus(),
     onContinue: () => void game.start(false),
     onOpenLeaderboard: () => {
       ui.openPanel('board')

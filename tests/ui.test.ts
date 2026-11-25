@@ -29,6 +29,10 @@ type ActionMocks = { [K in keyof UIActions]: Mock<UIActions[K]> }
 function makeActions(): ActionMocks {
   return {
     onPlay: vi.fn<UIActions['onPlay']>(),
+    onVersus: vi.fn<UIActions['onVersus']>(),
+    onCreateVersus: vi.fn<UIActions['onCreateVersus']>(),
+    onJoinVersus: vi.fn<UIActions['onJoinVersus']>(),
+    onRematchVersus: vi.fn<UIActions['onRematchVersus']>(),
     onContinue: vi.fn<UIActions['onContinue']>(),
     onOpenLeaderboard: vi.fn<UIActions['onOpenLeaderboard']>(),
     onOpenSettings: vi.fn<UIActions['onOpenSettings']>(),

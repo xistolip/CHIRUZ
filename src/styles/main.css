@@ -1098,3 +1098,22 @@ html.no-motion [data-hud-health].is-low, html.no-motion .boss.is-low .boss-fill 
 html.no-motion .roomcard.is-show { animation: none; opacity: 1; transform: translate(-50%, 0); }
 html.no-motion .flash.is-on, html.no-motion .flash-pickup.is-on, html.no-motion .flash-solve.is-on { animation: none; opacity: 0.55; }
 html.no-motion .ch-hit.is-on { animation: none; opacity: 0.9; }
+
+/* Arena Versus: paneles compactos, legibles y con contraste de combate */
+.versus-lobby { max-width: 38rem; }
+.versus-status { min-height: 1.4rem; color: var(--text-dim); }
+.versus-status[data-kind="bad"] { color: #ff8a78; }
+.versus-room-actions { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; justify-content: center; margin: 1.1rem 0; }
+.versus-room-actions .name-input { width: 8rem; text-transform: uppercase; text-align: center; letter-spacing: .18em; }
+.versus-hud { pointer-events: none; }
+.versus-top { position: absolute; inset: 1.2rem 1.5rem auto; display: flex; justify-content: space-between; gap: 1rem; text-transform: uppercase; letter-spacing: .12em; }
+.versus-top > div { display: grid; gap: .22rem; min-width: 7rem; padding: .65rem .8rem; background: rgba(10, 13, 20, .72); border: 1px solid rgba(218, 106, 74, .5); }
+.versus-top b { color: var(--bone); font-size: 1.1rem; }
+.versus-bars { position: absolute; left: 50%; bottom: 2.3rem; transform: translateX(-50%); display: flex; gap: 1rem; width: min(44rem, 86vw); }
+.versus-bars > div { flex: 1; display: grid; grid-template-columns: 1fr auto; gap: .35rem; padding: .65rem .8rem; background: rgba(10, 13, 20, .8); }
+.versus-bars i { grid-column: 1 / -1; display: block; height: .55rem; background: linear-gradient(90deg, var(--blood) var(--health), #392832 var(--health)); }
+.versus-center { position: absolute; inset: 43% 0 auto; display: grid; justify-items: center; gap: .5rem; text-shadow: 0 2px 8px #000; }
+.versus-center b { color: var(--gold); font-size: clamp(1rem, 2vw, 1.5rem); }
+.versus-connection { position: absolute; right: 1.5rem; bottom: 1.2rem; color: var(--text-dim); font-size: .75rem; }
+.versus-final-score { display: block; margin: 1.4rem 0; color: var(--gold); font-size: 2rem; text-align: center; }
+@media (max-width: 640px) { .versus-top { inset: .7rem; gap: .35rem; } .versus-top > div { min-width: 0; padding: .45rem; font-size: .68rem; } .versus-bars { width: 92vw; bottom: 1.2rem; } }

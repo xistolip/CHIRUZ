@@ -37,13 +37,16 @@ import type { EnemyEvent } from './enemies'
 import type { PuzzleEvent } from './puzzles'
 import type { PickupKind } from './pickups'
 import type { BoardRow, HudState, RunSummary, UI } from '../ui/ui'
+import { VersusArena } from './versusArena'
+import { VersusClient, type VersusConnectionStatus } from './versusClient'
+import type { VersusRoom, VersusState } from './versusProtocol'
 
 /**
  * El director de orquesta de CHIRUZ: bucle fijo, reglas puras, salas generadas, cámara en primera
  * persona, guardado local y envío del tiempo de escape a la clasificación. La UI solo muestra y
  * manda intentos; nunca escribe el estado de la partida.
  */
-export type Screen = 'title' | 'playing' | 'paused' | 'won' | 'lost'
+export type Screen = 'title' | 'playing' | 'paused' | 'won' | 'lost' | 'versus-lobby' | 'versus' | 'versus-result'
 
 /** Puerto que implementa `main.ts` sobre `manus-auth.js` y `leaderboard.js`. */
 export type Online = {
@@ -77,6 +80,8 @@ export class Game {
   readonly fx: Particles
   readonly world: Dungeon
   readonly player: Player
+  readonly versusClient: VersusClient
+  readonly versusArena: VersusArena
   readonly loop: GameLoop
   run: RunState = createRun()
 
@@ -100,6 +105,8 @@ export class Game {
   private pendingPuzzle: PuzzleKind | undefined
   private roomPlan: RoomKind[] = []
   private easterEggVoice?: AudioBuffer
+  private versusConnection: VersusConnectionStatus = 'idle'
+  private versusRevision = -1
   /** Última pieza de puzle pulsada con E: sirve para no repetir el aviso. */
   lastPart: string | null = null
 
@@ -112,6 +119,16 @@ export class Game {
     this.fx = new Particles(this.scene)
     this.world = new Dungeon({ scene: this.scene, physics: this.physics, assets: this.assets, fx: this.fx })
     this.player = new Player({ input: this.input, physics: this.physics, assets: this.assets })
+    this.versusClient = new VersusClient({
+      onStatus: (status, detail) => {
+        this.versusConnection = status
+        if (this.screen === 'versus-lobby' || this.screen === 'versus') this.deps.ui.setVersusStatus(this.versusStatusText(status, detail), status === 'error' || status === 'unavailable' ? 'bad' : 'info')
+      },
+      onRoom: room => this.onVersusRoom(room),
+      onState: state => this.onVersusState(state),
+      onError: message => { this.deps.ui.setVersusStatus(message, 'bad'); this.deps.ui.toast(message, 'bad') },
+    })
+    this.versusArena = new VersusArena({ scene: this.scene, physics: this.physics, player: this.player, fx: this.fx, client: this.versusClient })
     // La cámara vive en la escena: su hijo (la espada en primera persona) solo se dibuja así.
     this.scene.add(this.player.camera)
     this.renderer.gl.toneMappingExposure = 1.18
@@ -182,6 +199,9 @@ export class Game {
 
   /** `fresh = false` reanuda el progreso guardado (esa run no puntúa en la clasificación). */
   async start(fresh = true): Promise<void> {
+    this.versusClient.leave()
+    this.versusArena.clear()
+    this.world.resume()
     this.deps.audio.unlock()
     this.deps.audio.startMusic('dungeon')
     this.applySettings()
@@ -223,6 +243,7 @@ export class Game {
   }
 
   quitToTitle(): void {
+    if (this.screen === 'versus-lobby' || this.screen === 'versus' || this.screen === 'versus-result') { this.leaveVersus(); return }
     if (this.run.phase === 'playing') this.persist()
     this.screen = 'title'
     this.loop.paused = false
@@ -237,6 +258,73 @@ export class Game {
 
   hasSave(): boolean {
     return !!this.deps.save.data.progress
+  }
+
+  async openVersus(): Promise<void> {
+    this.input.unlockPointer()
+    this.world.suspend()
+    this.versusArena.clear()
+    this.screen = 'versus-lobby'
+    this.loop.paused = false
+    this.deps.ui.setScreen('versus-lobby')
+    const available = await this.versusClient.prepare()
+    this.deps.ui.setVersusStatus(available ? this.deps.i18n.t('versus.ready') : this.deps.i18n.t('versus.hostPending'), available ? 'info' : 'bad')
+  }
+
+  async createVersusRoom(): Promise<void> {
+    this.deps.ui.setVersusStatus(this.deps.i18n.t('versus.connecting'), 'info')
+    await this.versusClient.createRoom()
+  }
+
+  async joinVersusRoom(room: string): Promise<void> {
+    this.deps.ui.setVersusStatus(this.deps.i18n.t('versus.connecting'), 'info')
+    await this.versusClient.joinRoom(room)
+  }
+
+  rematchVersus(): void { this.versusClient.sendAction({ kind: 'rematch' }) }
+
+  private leaveVersus(): void {
+    this.versusClient.leave()
+    this.versusArena.clear()
+    this.world.resume()
+    this.buildTitleScene()
+    this.deps.ui.setContinueVisible(this.hasSave())
+  }
+
+  private onVersusRoom(room: VersusRoom): void {
+    this.versusRevision = -1
+    this.versusArena.enter(room.seat)
+    this.screen = 'versus'
+    this.deps.ui.setScreen('versus')
+    this.deps.ui.setVersusStatus(this.deps.i18n.t('versus.waiting'), 'info')
+    this.input.lockPointer()
+  }
+
+  private onVersusState(state: VersusState): void {
+    if (state.revision <= this.versusRevision) return
+    this.versusRevision = state.revision
+    this.versusArena.syncState(state)
+    const event = state.event
+    if (event?.kind === 'hit' || event?.kind === 'hurt') {
+      const target = state.players.find(player => player.seat === event.target)
+      if (target) this.versusArena.effect(event.kind, new THREE.Vector3(target.x, target.y + 0.9, target.z))
+      if (event.target === this.versusClient.seat) this.deps.ui.flash('damage')
+      if (event.kind === 'hit' && event.source === this.versusClient.seat) this.deps.ui.hitMarker()
+    } else if (event?.kind === 'pickup') this.deps.ui.flash('pickup')
+    if (state.phase === 'match-over') {
+      this.screen = 'versus-result'
+      this.input.unlockPointer()
+      this.deps.ui.setVersusResult(state.wins[0] === state.wins[1] ? 'draw' : state.wins[this.versusClient.seat ?? 0] > state.wins[this.versusClient.seat === 0 ? 1 : 0] ? 'win' : 'lose')
+      this.deps.ui.setScreen('versus-result')
+    }
+  }
+
+  private versusStatusText(status: VersusConnectionStatus, detail?: string): string {
+    if (status === 'unavailable' || detail === 'host-pending') return this.deps.i18n.t('versus.hostPending')
+    if (status === 'connected') return this.deps.i18n.t('versus.connected')
+    if (status === 'reconnecting') return this.deps.i18n.t('versus.reconnecting')
+    if (status === 'error') return this.deps.i18n.t('versus.connectionError')
+    return this.deps.i18n.t('versus.connecting')
   }
 
   /** Reenvía el tiempo de la última escapada (por si falló la red al terminar). */
@@ -275,6 +363,14 @@ export class Game {
         this.fade = 0
         this.fadeDir = 0
       }
+    }
+    if (this.screen === 'versus') {
+      const ev = this.versusArena.step(dt)
+      this.deps.audio.unlock()
+      if (ev.strike) this.deps.audio.play('swing')
+      this.physics.step(dt)
+      this.fx.update(dt)
+      return
     }
     if (this.screen !== 'playing') {
       // En el título la mazmorra sigue viva: llamas, polvo, héroe animado.
@@ -616,6 +712,7 @@ export class Game {
 
   private render(alpha: number, frameSeconds: number): void {
     this.physics.sync(alpha)
+    if (this.screen === 'versus' || this.screen === 'versus-result') this.versusArena.render(frameSeconds)
     if (this.screen === 'title') {
       // Órbita lenta alrededor de la sala de inicio con el héroe animado en el centro.
       this.orbit += frameSeconds * 0.16
@@ -643,6 +740,7 @@ export class Game {
     if (this.hudTimer > 0.1) {
       this.hudTimer = 0
       if (this.screen === 'playing' || this.screen === 'paused') this.pushHud()
+      if (this.screen === 'versus' || this.screen === 'versus-result') this.deps.ui.setVersusHud(this.versusArena.hud(this.versusConnection))
     }
   }
 
@@ -681,6 +779,8 @@ export class Game {
 
   dispose(): void {
     this.loop.stop()
+    this.versusClient.leave()
+    this.versusArena.clear()
     this.deps.audio.stopMusic()
     this.input.dispose()
     this.world.clear()

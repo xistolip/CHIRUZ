@@ -1,0 +1,5 @@
+{
+  "enabled": true,
+  "build": "chiruz-versus-v1",
+  "signalingUrl": "wss://chiruz-versus.onrender.com/ws"
+}

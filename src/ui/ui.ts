@@ -12,8 +12,9 @@
  */
 import type { I18n } from '../engine/i18n'
 import type { Quality, SaveStore } from '../engine/save'
+import type { VersusHudState } from '../game/versusArena'
 
-export type Screen = 'title' | 'playing' | 'paused' | 'won' | 'lost'
+export type Screen = 'title' | 'playing' | 'paused' | 'won' | 'lost' | 'versus-lobby' | 'versus' | 'versus-result'
 export type PanelName = 'none' | 'settings' | 'board'
 export type FlashKind = 'damage' | 'pickup' | 'solve'
 export type ToastKind = 'info' | 'good' | 'bad'
@@ -55,6 +56,10 @@ export type BoardRow = { rank: number; name: string; value: string; you?: boolea
 
 export type UIActions = {
   onPlay(): void
+  onVersus(): void
+  onCreateVersus(): void
+  onJoinVersus(room: string): void
+  onRematchVersus(): void
   onContinue(): void
   onOpenLeaderboard(): void
   onOpenSettings(): void
@@ -88,6 +93,11 @@ type ActionName =
   | 'close-settings'
   | 'close-board'
   | 'pause'
+  | 'versus'
+  | 'versus-create'
+  | 'versus-join'
+  | 'versus-rematch'
+  | 'versus-back'
 
 const ICON = {
   fragment:
@@ -253,6 +263,29 @@ export class UI {
   }
 
   /** Pista larga del puzle activo, en el pie de pantalla. */
+  setVersusStatus(text: string, kind: 'info' | 'bad' = 'info'): void {
+    const el = this.q<HTMLElement>('[data-versus-status]')
+    if (el) { el.textContent = text; el.dataset.kind = kind }
+  }
+
+  setVersusHud(s: VersusHudState): void {
+    this.set('versus-room', s.room || '—')
+    this.set('versus-phase', s.objective)
+    this.set('versus-round', `${s.round}`)
+    this.set('versus-my-health', `${Math.max(0, Math.round(s.myHealth))}`)
+    this.set('versus-enemy-health', `${Math.max(0, Math.round(s.enemyHealth))}`)
+    this.set('versus-score', `${s.myWins} — ${s.enemyWins}`)
+    this.set('versus-weapon', s.myWeapon ?? 'sin arma')
+    this.set('versus-connection', s.connection)
+    this.style('[data-versus-my-health-bar]', '--health', pct(s.myHealth / Math.max(1, s.myMaxHealth)))
+    this.style('[data-versus-enemy-health-bar]', '--health', pct(s.enemyHealth / Math.max(1, s.enemyMaxHealth)))
+  }
+
+  setVersusResult(result: 'win' | 'lose' | 'draw'): void {
+    const el = this.q<HTMLElement>('[data-versus-result]')
+    if (el) el.textContent = this.t(`versus.${result}`)
+  }
+
   setHint(text: string | null): void {
     const el = this.q<HTMLElement>('[data-hud-hint]')
     if (!el) return
@@ -525,6 +558,23 @@ export class UI {
       case 'play':
         this.actions.onPlay()
         break
+      case 'versus':
+        this.actions.onVersus()
+        break
+      case 'versus-create':
+        this.actions.onCreateVersus()
+        break
+      case 'versus-join': {
+        const input = this.q<HTMLInputElement>('[data-versus-room-input]')
+        this.actions.onJoinVersus(input?.value ?? '')
+        break
+      }
+      case 'versus-rematch':
+        this.actions.onRematchVersus()
+        break
+      case 'versus-back':
+        this.actions.onQuit()
+        break
       case 'continue':
         this.actions.onContinue()
         break
@@ -794,6 +844,7 @@ export class UI {
         <p class="title-intro" data-i18n="title.intro"></p>
         <nav class="menu">
           <button class="btn btn-primary" type="button" data-action="play"><span class="btn-rivet" aria-hidden="true"></span><span data-i18n="action.play"></span></button>
+          <button class="btn btn-versus" type="button" data-action="versus"><span class="btn-rivet" aria-hidden="true"></span><span data-i18n="action.versus"></span></button>
           <button class="btn" type="button" data-action="continue"><span class="btn-rivet" aria-hidden="true"></span><span data-i18n="action.continue"></span></button>
           <button class="btn" type="button" data-action="leaderboard"><span class="btn-rivet" aria-hidden="true"></span><span data-i18n="action.leaderboard"></span></button>
           <button class="btn" type="button" data-action="settings"><span class="btn-rivet" aria-hidden="true"></span><span data-i18n="action.settings"></span></button>
@@ -880,6 +931,31 @@ export class UI {
       <div class="hint" data-hud-hint></div>
       <div class="prompt" data-hud-prompt></div>
     </div>
+  </div>
+
+  <div class="screen screen-modal" data-screen="versus-lobby" aria-hidden="true">
+    <div class="modal modal-result versus-lobby">
+      <h2 class="modal-title" data-i18n="versus.title"></h2>
+      <p class="modal-sub" data-i18n="versus.subtitle"></p>
+      <p class="versus-status" data-versus-status data-i18n="versus.hostPending"></p>
+      <div class="versus-room-actions">
+        <button class="btn btn-primary" type="button" data-action="versus-create" data-i18n="versus.create"></button>
+        <input class="name-input" data-versus-room-input maxlength="8" placeholder="ABCDE" aria-label="Código de sala" />
+        <button class="btn" type="button" data-action="versus-join" data-i18n="versus.join"></button>
+      </div>
+      <button class="btn" type="button" data-action="versus-back" data-i18n="action.quit"></button>
+    </div>
+  </div>
+
+  <div class="screen screen-hud versus-hud" data-screen="versus" data-hud aria-hidden="true">
+    <div class="versus-top"><div><small data-i18n="versus.room"></small><b data-versus-room>—</b></div><div><small data-i18n="versus.round"></small><b data-versus-round>1</b></div><div><small data-i18n="versus.score"></small><b data-versus-score>0 — 0</b></div></div>
+    <div class="versus-bars"><div><small data-i18n="versus.you"></small><b data-versus-my-health>100</b><i data-versus-my-health-bar></i></div><div><small data-i18n="versus.enemy"></small><b data-versus-enemy-health>100</b><i data-versus-enemy-health-bar></i></div></div>
+    <div class="versus-center"><div class="crosshair"><i class="ch-dot"></i></div><b data-versus-phase></b><small data-versus-weapon></small></div>
+    <div class="versus-connection" data-versus-connection></div>utton>
+  </div>
+
+  <div class="screen screen-modal" data-screen="versus-result" aria-hidden="true">
+    <div class="modal modal-result"><h2 class="modal-title" data-i18n="versus.resultTitle"></h2><p class="modal-sub" data-versus-result></p><b class="versus-final-score" data-versus-score>0 — 0</b><nav class="menu menu-row"><button class="btn btn-primary" type="button" data-action="versus-rematch" data-i18n="versus.rematch"></button><button class="btn" type="button" data-action="versus-back" data-i18n="action.quit"></button></nav></div>
   </div>
 
   <div class="screen screen-modal" data-screen="paused" aria-hidden="true">

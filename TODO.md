@@ -1,6 +1,6 @@
 # TODO — CHIRUZ: Escape de la Mazmorra
 
-Blueprint aprobado (gbp_843b7232f1c8ba136b62662d, rev. 3): Three.js 3D, **primera persona**, español,
+Blueprint aprobado (gbp_843b7232f1c8ba136b62662d, rev. 4): Three.js 3D, **primera persona**, español,
 `assetProduction: ai_generated_fast`, `riggingAndAnimation: true`, `onlineFeatures: [manus_oauth, leaderboard]`.
 
 ## 1. Identidad y presentación (CHIRUZ)
@@ -40,6 +40,14 @@ Blueprint aprobado (gbp_843b7232f1c8ba136b62662d, rev. 3): Three.js 3D, **primer
 - WASD + ratón en primera persona, clic/F atacar, E interactuar, Shift correr, Espacio saltar, Esc pausa.
 - Controles táctiles en móvil; menú de pausa, victoria al escapar y derrota con reintento.
 
-## 8. Entrega
+## 8. Modo Arena Versus online
+- [x] Modo separado de la campaña, con arena 3D dedicada, muros, pilares, colisionadores Rapier y rival remoto interpolado.
+- [x] Salas de dos jugadores con códigos, fases de espera/cuenta atrás/combate/ronda/partida, snapshots con revisión y servidor autoritativo.
+- [x] Cliente WebSocket con reconexión y token de reanudación; creación, unión, poses limitadas a la arena y aislamiento de salas validado localmente con dos clientes.
+- [x] Armas recogibles repartidas por la arena: espada, hacha y martillo; ataques, esquiva, daño, rondas, marcador y sangre estilizada mediante partículas.
+- [x] Lobby, estado de host pendiente, HUD de vida/arma/ronda/marcador/conexión, resultado y revancha, todo en español.
+- [ ] Host persistente/publicado pendiente: `public/multiplayer/bootstrap.json` permanece deshabilitado y el cliente no simula una partida online si no existe endpoint.
+
+## 9. Entrega
 - `pnpm build` en presupuesto, `pnpm test` y `pnpm smoke` verdes, incluida la transición de salas y el envío al leaderboard.
 - Checkpoint guardado en `origin/main` con assets registrados en `assets.lock.json`.

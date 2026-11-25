@@ -468,4 +468,24 @@ export class Dungeon {
     }
     this.easterEgg.dispose()
   }
+
+  /** Retira la mazmorra durante el modo Versus, conservando el objeto Dungeon para volver a usarlo. */
+  suspend(): void {
+    this.teardown()
+    this.group.visible = false
+    this.ambient.visible = false
+    this.hemi.visible = false
+    this.shaft.visible = false
+    this.lantern.visible = false
+    if (this.hero) this.hero.visible = false
+  }
+
+  /** Reactiva la iluminación y el grupo antes de reconstruir una sala de campaña. */
+  resume(): void {
+    this.group.visible = true
+    this.ambient.visible = true
+    this.hemi.visible = true
+    this.shaft.visible = true
+    this.lantern.visible = true
+  }
 }
