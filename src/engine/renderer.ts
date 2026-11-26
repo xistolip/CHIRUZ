@@ -29,6 +29,9 @@ export class Renderer {
   private composer?: EffectComposer
   private bloom?: UnrealBloomPass
   private preset: Preset
+  private adaptiveRatio = 1
+  private frameEma = 1 / 60
+  private performanceSamples = 0
   private scene?: THREE.Scene
   private camera?: THREE.PerspectiveCamera
   private composerPromise?: Promise<void>
@@ -51,8 +54,11 @@ export class Renderer {
 
   applyQuality(quality: Quality): void {
     this.preset = QUALITY_PRESETS[quality]
+    this.adaptiveRatio = Math.min(window.devicePixelRatio || 1, this.preset.pixelRatio)
+    this.frameEma = 1 / 60
+    this.performanceSamples = 0
     this.gl.shadowMap.enabled = this.preset.shadows
-    this.gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.preset.pixelRatio))
+    this.gl.setPixelRatio(this.adaptiveRatio)
     this.composerGeneration += 1
     this.bloom?.dispose()
     this.composer?.dispose()
@@ -101,7 +107,8 @@ export class Renderer {
     }
   }
 
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void {
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, frameSeconds = 1 / 60): void {
+    this.adaptResolution(frameSeconds)
     const w = this.canvas.clientWidth || window.innerWidth
     const h = this.canvas.clientHeight || window.innerHeight
     if (Math.abs(camera.aspect - w / h) > 1e-3) {
@@ -111,5 +118,28 @@ export class Renderer {
     const composer = this.ensureComposer(scene, camera)
     if (composer) composer.render()
     else this.gl.render(scene, camera)
+  }
+
+  /**
+   * El detalle de los modelos puede mantenerse mientras se regula el número de píxeles dibujados.
+   * La reducción es gradual para evitar parpadeos y solo actúa tras varias muestras consecutivas.
+   */
+  private adaptResolution(frameSeconds: number): void {
+    if (frameSeconds <= 0.001 || frameSeconds >= 0.12) return
+    this.frameEma += (frameSeconds - this.frameEma) * 0.08
+    this.performanceSamples += 1
+    if (this.performanceSamples < 24) return
+    const deviceMax = Math.min(window.devicePixelRatio || 1, this.preset.pixelRatio)
+    const minRatio = this.preset === QUALITY_PRESETS.low ? deviceMax : this.preset === QUALITY_PRESETS.medium ? 0.78 : 0.86
+    let next = this.adaptiveRatio
+    if (this.frameEma > 1 / 42) next = Math.max(minRatio, this.adaptiveRatio - 0.05)
+    else if (this.frameEma < 1 / 57) next = Math.min(deviceMax, this.adaptiveRatio + 0.025)
+    if (Math.abs(next - this.adaptiveRatio) >= 0.01) {
+      this.adaptiveRatio = next
+      this.gl.setPixelRatio(next)
+      this.composer?.setPixelRatio?.(next)
+      this.resize()
+    }
+    this.performanceSamples = 0
   }
 }

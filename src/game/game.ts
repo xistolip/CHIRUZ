@@ -118,6 +118,7 @@ export class Game {
     this.input.sensitivity = deps.save.data.sensitivity
     this.input.invertY = deps.save.data.invertY
     this.fx = new Particles(this.scene)
+    this.fx.setQuality(deps.save.data.quality)
     this.world = new Dungeon({ scene: this.scene, physics: this.physics, assets: this.assets, fx: this.fx })
     this.player = new Player({ input: this.input, physics: this.physics, assets: this.assets })
     this.versusClient = new VersusClient({
@@ -159,6 +160,7 @@ export class Game {
 
   setQuality(quality: Quality): void {
     this.renderer.applyQuality(quality)
+    this.fx.setQuality(quality)
     this.world.applyQuality(quality)
     const size = this.renderer.shadowMapSize
     const shadow = this.world.shaft.shadow
@@ -743,7 +745,7 @@ export class Game {
     } else {
       this.player.render(alpha, frameSeconds)
     }
-    this.renderer.render(this.scene, this.player.camera)
+    this.renderer.render(this.scene, this.player.camera, frameSeconds)
 
     this.hudTimer += frameSeconds
     if (this.hudTimer > 0.1) {

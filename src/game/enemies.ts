@@ -119,6 +119,7 @@ type RigSpec = {
 
 /** Hueso inmovilizado en X/Z contra el motion de raíz, con su reposo guardado. */
 type BoneLock = { node: THREE.Object3D; x: number; z: number; restY: number }
+type RigAccent = { chest?: THREE.Bone; head?: THREE.Bone; leftArm?: THREE.Bone; rightArm?: THREE.Bone }
 
 type DissolvePart = { mesh: THREE.Mesh; at: THREE.Vector3; order: number; done: boolean }
 
@@ -136,6 +137,7 @@ type Unit = {
   scales: Partial<Record<ClipName, number>>
   current: ClipName | null
   locks: BoneLock[]
+  accent: RigAccent
   glow: THREE.Sprite
   parts: DissolvePart[]
   /** Posición autoritativa de la IA (el cuerpo kinematic la persigue). */
@@ -386,6 +388,22 @@ function rootMotionBones(bones: THREE.Bone[]): THREE.Bone[] {
   return best ? [best] : []
 }
 
+function findRigAccent(bones: THREE.Bone[]): RigAccent {
+  const accent: RigAccent = {}
+  for (const bone of bones) {
+    const name = bone.name.toLowerCase()
+    if (!accent.chest && /(chest|spine|torso|upperbody)/.test(name)) accent.chest = bone
+    if (!accent.head && /(head|neck)/.test(name)) accent.head = bone
+    const left = /(^|[_:. -])(l|left)([_:. -]|$)/.test(name) || /left/.test(name)
+    const right = /(^|[_:. -])(r|right)([_:. -]|$)/.test(name) || /right/.test(name)
+    if (/arm|shoulder|clavicle/.test(name)) {
+      if (left && !accent.leftArm) accent.leftArm = bone
+      if (right && !accent.rightArm) accent.rightArm = bone
+    }
+  }
+  return accent
+}
+
 /**
  * Biblioteca de enemigos de la mazmorra. `game.ts` la construye una vez, llama `preload()` durante
  * la pantalla de carga, `spawn()` al entrar en una sala, `step()` en cada paso fijo y `hitCone()`
@@ -522,6 +540,7 @@ export class Enemies {
       const actions: Partial<Record<ClipName, THREE.AnimationAction>> = {}
       const scales: Partial<Record<ClipName, number>> = {}
       const locks: BoneLock[] = []
+      const accent: RigAccent = {}
       if (mixer && rigRoot) {
         // Reposo capturado ANTES del primer `mixer.update`, con el rig aún en pose de ligamento.
         let bones: THREE.Bone[] = []
@@ -536,6 +555,7 @@ export class Enemies {
           const rootBone = bones[0]
           locks.push({ node: rootBone, x: rootBone.position.x, z: rootBone.position.z, restY: rootBone.position.y })
         }
+        Object.assign(accent, findRigAccent(bones))
         for (const entry of Object.entries(rig?.clips ?? {}) as [ClipName, ClipRecipe][]) {
           const [name, recipe] = entry
           const action = mixer.clipAction(recipe.clip)
@@ -592,6 +612,7 @@ export class Enemies {
         scales,
         current: null,
         locks,
+        accent,
         glow,
         parts: [],
         pos: root.position.clone(),
@@ -876,7 +897,11 @@ export class Enemies {
     else this.walkMotion(u, desired)
     if (u.mixer) {
       this.setClip(u, clip)
-      u.mixer.update(dt)
+      const halfRate = this.lowBudget && flat > 6
+      if (!halfRate || Math.floor(this.time * 30 + u.phase * 10) % 2 === 0) {
+        u.mixer.update(halfRate ? dt * 2 : dt)
+        this.animateRigAccent(u)
+      }
     }
 
     this.move(u, dt, desired)
@@ -899,6 +924,23 @@ export class Enemies {
       // Se conserva la Y animada, pero recortada: el preset de `walk` sube `Hip` 0.68 unidades.
       lock.node.position.y = lock.restY + THREE.MathUtils.clamp(lock.node.position.y - lock.restY, -ROOT_Y_WINDOW, ROOT_Y_WINDOW)
     }
+  }
+
+  /**
+   * Capa secundaria barata sobre los clips GLB. Al no crear huesos ni materiales conserva el coste
+   * de los assets pesados, pero evita poses rígidas: respiración, anticipación, retroceso e impacto.
+   */
+  private animateRigAccent(u: Unit): void {
+    const accent = u.accent
+    const breathing = Math.sin(this.time * 2.2 + u.phase) * 0.018
+    const attack = u.state === 'attack' ? Math.sin(THREE.MathUtils.clamp(u.stateTime / ATTACK_TIME, 0, 1) * Math.PI) : 0
+    const hurt = u.flinch > 0 ? Math.min(1, u.flinch / 0.35) : 0
+    u.visual.position.y = Math.sin(this.time * 2.2 + u.phase) * 0.008
+    u.visual.rotation.z = (u.state === 'attack' ? -attack * 0.055 : breathing * 0.35) + hurt * 0.06
+    if (accent.chest) accent.chest.rotation.x += breathing * 0.35 - attack * 0.08 + hurt * 0.12
+    if (accent.head) accent.head.rotation.z += breathing * 0.25 - hurt * 0.08
+    if (accent.leftArm) accent.leftArm.rotation.x += attack * 0.16 + hurt * 0.05
+    if (accent.rightArm) accent.rightArm.rotation.x += attack * 0.22 + hurt * 0.05
   }
 
   /** Slime: saltos parabólicos con aplastar/estirar que conserva el volumen. */

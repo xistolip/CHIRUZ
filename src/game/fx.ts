@@ -38,6 +38,7 @@ export class Particles {
   private readonly maxLife: Float32Array
   private readonly grav: Float32Array
   private n = 0
+  private budget = MAX
   private readonly tmpColor = new THREE.Color()
 
   constructor(scene: THREE.Scene) {
@@ -54,6 +55,9 @@ export class Particles {
     this.geom.setAttribute('aCol', new THREE.BufferAttribute(this.col, 3))
     this.geom.setAttribute('aSize', new THREE.BufferAttribute(this.size, 1))
     this.geom.setAttribute('aAlpha', new THREE.BufferAttribute(this.alpha, 1))
+    for (const name of ['position', 'aCol', 'aSize', 'aAlpha'] as const) {
+      ;(this.geom.getAttribute(name) as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage)
+    }
     this.geom.setDrawRange(0, 0)
     this.geom.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4)
 
@@ -92,7 +96,7 @@ export class Particles {
   }
 
   emit(o: EmitOptions): void {
-    const count = Math.min(o.count ?? 12, MAX - this.n)
+    const count = Math.min(o.count ?? 12, this.budget - this.n)
     if (count <= 0) return
     const spread = o.spread ?? 0.75
     const speed = o.speed ?? 1.6
@@ -149,6 +153,7 @@ export class Particles {
   }
 
   update(dt: number): void {
+    if (this.n === 0) return
     let i = 0
     while (i < this.n) {
       const i3 = i * 3
@@ -194,6 +199,12 @@ export class Particles {
 
   get live(): number {
     return this.n
+  }
+
+  setQuality(quality: 'low' | 'medium' | 'high'): void {
+    this.budget = quality === 'low' ? 520 : quality === 'medium' ? 900 : MAX
+    if (this.n > this.budget) this.n = this.budget
+    this.geom.setDrawRange(0, this.n)
   }
 
   clear(): void {
