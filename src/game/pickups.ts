@@ -14,6 +14,7 @@ type Item = {
   kind: PickupKind
   object: THREE.Object3D
   update: (t: number) => void
+  dispose?: () => void
   vel: THREE.Vector3
   life: number
   y: number
@@ -38,6 +39,7 @@ export class Pickups {
       kind,
       object: build.object,
       update: t => build.update?.(t, 1 / 60),
+      dispose: build.dispose,
       vel: pop ? pop.clone() : new THREE.Vector3(0, 1.2, 0),
       life: kind === 'coin' ? 26 : 0,
       y: at.y + 0.35,
@@ -47,9 +49,9 @@ export class Pickups {
   update(dt: number, playerFeet: THREE.Vector3): PickedEvent[] {
     this.time += dt
     const out: PickedEvent[] = []
-    const head = new THREE.Vector3(playerFeet.x, playerFeet.y + 0.9, playerFeet.z)
-    const keep: Item[] = []
-    for (const item of this.items) {
+    const head = this.head.set(playerFeet.x, playerFeet.y + 0.9, playerFeet.z)
+    for (let i = this.items.length - 1; i >= 0; i -= 1) {
+      const item = this.items[i]
       const p = item.object.position
       const flat = Math.hypot(p.x - head.x, p.z - head.z)
       const dist = p.distanceTo(head)
@@ -76,6 +78,7 @@ export class Pickups {
         // Destello breve al recoger: refuerza la sensación de botín sin gastar un sistema nuevo.
         this.fx.dust(p, 0.5, item.kind === 'fragment' ? '#ffd27a' : '#bfe7ff')
         this.retire(item)
+        this.items.splice(i, 1)
         continue
       }
 
@@ -84,23 +87,21 @@ export class Pickups {
         if (item.life < 3) p.y = item.y + Math.sin(this.time * 22) * 0.05
         if (item.life <= 0) {
           this.retire(item)
+          this.items.splice(i, 1)
           continue
         }
       }
       item.update(this.time)
       item.object.scale.setScalar(item.kind === 'coin' && item.life < 3 ? 0.7 + Math.sin(this.time * 18) * 0.2 : 1)
-      keep.push(item)
     }
-    this.items = keep
     return out
   }
 
+  private readonly head = new THREE.Vector3()
+
   private retire(item: Item): void {
     this.scene.remove(item.object)
-    item.object.traverse(o => {
-      const mesh = o as THREE.Mesh
-      if (mesh.isMesh && mesh.geometry.type === 'CylinderGeometry') mesh.geometry.dispose()
-    })
+    item.dispose?.()
   }
 
   /** Suelta una moneda en cada posición del anillo (efecto de victoria de sala). */

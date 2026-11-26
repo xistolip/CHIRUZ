@@ -52,6 +52,7 @@ export class Player {
 
   private readonly controller: RAPIER.KinematicCharacterController
   private readonly raycaster = new THREE.Raycaster()
+  private readonly rayHits: THREE.Intersection[] = []
   private readonly viewmodel = new THREE.Group()
   private readonly swordPivot = new THREE.Group()
   private aimParts: THREE.Object3D[] = []
@@ -69,6 +70,11 @@ export class Player {
   private landDip = 0
   private time = 0
   private swordLoaded = false
+  private readonly swordBasePos = new THREE.Vector3()
+  private readonly swordBaseRot = new THREE.Euler()
+  private readonly swordPosePos = new THREE.Vector3()
+  private readonly swordPoseRot = new THREE.Euler()
+  private readonly swordPoseTarget = new THREE.Vector3()
 
   constructor(private readonly deps: PlayerDeps) {
     const P = CONFIG.player
@@ -379,7 +385,8 @@ export class Player {
     this.raycaster.far = CONFIG.player.interactDistance
     // Los halos de los puzles son `THREE.Sprite`: sin cámara en el raycaster, three lanza.
     this.raycaster.camera = this.camera
-    const hits = this.raycaster.intersectObjects(this.aimParts, true)
+    this.rayHits.length = 0
+    const hits = this.raycaster.intersectObjects(this.aimParts, true, this.rayHits)
     for (const hit of hits) {
       const part = findPart(hit.object)
       if (part) {
@@ -399,7 +406,9 @@ export class Player {
     const ix = THREE.MathUtils.lerp(prev.x, t.x, alpha)
     const iy = THREE.MathUtils.lerp(prev.y, t.y, alpha)
     const iz = THREE.MathUtils.lerp(prev.z, t.z, alpha)
-    this.prevT = { x: t.x, y: t.y, z: t.z }
+    this.prevT.x = t.x
+    this.prevT.y = t.y
+    this.prevT.z = t.z
 
     const speed = Math.hypot(this.velocity.x, this.velocity.z)
     const move = THREE.MathUtils.clamp(speed / CONFIG.player.walkSpeed, 0, 1.5)
@@ -441,8 +450,8 @@ export class Player {
   private animateSword(frameSeconds: number, move: number): void {
     const sway = Math.sin(this.time * 1.05) * 0.01 + Math.cos(this.time * 0.62) * 0.006
     const step = Math.sin(this.bob * 3.1) * 0.022 * move
-    const basePos = new THREE.Vector3(0.3 + sway * 0.4, -0.4 + step, -0.5)
-    const baseRot = new THREE.Euler(-0.45 + step * 0.5, 0.4 + sway, -0.55 + step * 0.6)
+    const basePos = this.swordBasePos.set(0.3 + sway * 0.4, -0.4 + step, -0.5)
+    const baseRot = this.swordBaseRot.set(-0.45 + step * 0.5, 0.4 + sway, -0.55 + step * 0.6)
     const k = Math.min(1, frameSeconds * (this.phase === 'ready' ? 9 : 24))
 
     if (this.phase === 'ready') {
@@ -451,20 +460,20 @@ export class Player {
       return
     }
     const t = this.swing
-    let pos: THREE.Vector3
-    let rot: THREE.Euler
+    const pos = this.swordPosePos
+    const rot = this.swordPoseRot
     if (t < 0.28) {
       const q = t / 0.28
-      pos = basePos.clone().lerp(new THREE.Vector3(0.2, 0.02, -0.4), q)
-      rot = new THREE.Euler(-0.16 - 1.05 * q, 0.34 + 0.45 * q, 0.2 + 0.8 * q)
+      pos.copy(basePos).lerp(this.swordPoseTarget.set(0.2, 0.02, -0.4), q)
+      rot.set(-0.16 - 1.05 * q, 0.34 + 0.45 * q, 0.2 + 0.8 * q)
     } else if (t < 0.68) {
       const q = smooth((t - 0.28) / 0.4)
-      pos = new THREE.Vector3(0.2 - 0.62 * q, 0.02 - 0.12 * q, -0.4 - 0.14 * q)
-      rot = new THREE.Euler(-1.21 + 0.3 * q, 0.79 - 1.55 * q, 1.0 - 1.4 * q)
+      pos.set(0.2 - 0.62 * q, 0.02 - 0.12 * q, -0.4 - 0.14 * q)
+      rot.set(-1.21 + 0.3 * q, 0.79 - 1.55 * q, 1.0 - 1.4 * q)
     } else {
       const q = smooth((t - 0.68) / 0.32)
-      pos = new THREE.Vector3(-0.42 + 0.72 * q, -0.1 + -0.18 * q, -0.54 + 0.04 * q)
-      rot = new THREE.Euler(-0.91 + 0.75 * q, -0.76 + 1.1 * q, -0.4 + 0.6 * q)
+      pos.set(-0.42 + 0.72 * q, -0.1 + -0.18 * q, -0.54 + 0.04 * q)
+      rot.set(-0.91 + 0.75 * q, -0.76 + 1.1 * q, -0.4 + 0.6 * q)
     }
     this.swordPivot.position.lerp(pos, k)
     lerpEuler(this.swordPivot.rotation, rot, k)

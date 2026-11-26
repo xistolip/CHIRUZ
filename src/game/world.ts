@@ -469,6 +469,12 @@ export class Dungeon {
     this.easterEgg.dispose()
   }
 
+  /** Liberación definitiva del mundo y de las geometrías propias de enemigos. */
+  dispose(): void {
+    this.clear()
+    this.enemies.dispose()
+  }
+
   /** Retira la mazmorra durante el modo Versus, conservando el objeto Dungeon para volver a usarlo. */
   suspend(): void {
     this.teardown()

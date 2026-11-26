@@ -101,4 +101,5 @@ export type PropBuild = {
   collider?: ColliderSpec
   lights?: THREE.PointLight[]
   update?: (time: number, dt: number) => void
+  dispose?: () => void
 }

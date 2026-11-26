@@ -459,12 +459,17 @@ export function makeGate(kind: 'portcullis' | 'exit', theme: Theme, width = 2.6,
 /** Recogible brillante: moneda, cristal o fragmento de llave, con giro y flotación. */
 export function makePickup(kind: 'coin' | 'crystal' | 'fragment', theme: Theme): PropBuild {
   const object = new THREE.Group()
+  const owned: THREE.BufferGeometry[] = []
+  const own = <T extends THREE.BufferGeometry>(geometry: T): T => {
+    owned.push(geometry)
+    return geometry
+  }
   if (kind === 'coin') {
-    const coin = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.035, 14), MAT.gold())
+    const coin = new THREE.Mesh(own(new THREE.CylinderGeometry(0.16, 0.16, 0.035, 14)), MAT.gold())
     coin.rotation.x = Math.PI / 2
     object.add(coin)
   } else if (kind === 'crystal') {
-    const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), MAT.emit(theme.rune, 1.8))
+    const shard = new THREE.Mesh(own(new THREE.OctahedronGeometry(0.24, 0)), MAT.emit(theme.rune, 1.8))
     shard.scale.y = 1.7
     object.add(shard)
     const halo = new THREE.Sprite(MAT.glow(theme.rune))
@@ -472,10 +477,10 @@ export function makePickup(kind: 'coin' | 'crystal' | 'fragment', theme: Theme):
     object.add(halo)
   } else {
     // Fragmento de llave: pieza metálica con dentado, más grande y dorada.
-    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.5), MAT.gold())
-    const bit = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.1), MAT.gold())
+    const shaft = new THREE.Mesh(own(new THREE.BoxGeometry(0.1, 0.1, 0.5)), MAT.gold())
+    const bit = new THREE.Mesh(own(new THREE.BoxGeometry(0.26, 0.08, 0.1)), MAT.gold())
     bit.position.set(0.08, 0, -0.2)
-    const bow = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.04, 6, 12), MAT.gold())
+    const bow = new THREE.Mesh(own(new THREE.TorusGeometry(0.13, 0.04, 6, 12)), MAT.gold())
     bow.position.z = 0.3
     object.add(shaft, bit, bow)
     const halo = new THREE.Sprite(MAT.glow('#ffd27a'))
@@ -488,6 +493,9 @@ export function makePickup(kind: 'coin' | 'crystal' | 'fragment', theme: Theme):
     update(t) {
       object.rotation.y = t * 1.5 + phase
       object.position.y = Math.sin(t * 2.1 + phase) * 0.07
+    },
+    dispose() {
+      for (const geometry of owned) geometry.dispose()
     },
   }
 }

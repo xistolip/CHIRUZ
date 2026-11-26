@@ -503,6 +503,17 @@ export class VersusArena {
   }
 
   private disposeArenaVisuals(): void {
+    for (const node of this.weaponNodes.values()) {
+      node.traverse(obj => {
+        const mesh = obj as THREE.Mesh
+        if (mesh.isMesh) {
+          mesh.geometry.dispose()
+          const material = mesh.material
+          for (const entry of Array.isArray(material) ? material : [material]) entry.dispose()
+        }
+      })
+    }
+    this.weaponNodes.clear()
     for (const child of [...this.group.children]) {
       if (child === this.remote) continue
       this.group.remove(child)

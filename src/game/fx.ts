@@ -192,9 +192,8 @@ export class Particles {
       i += 1
     }
     this.geom.setDrawRange(0, this.n)
-    for (const name of ['position', 'aCol', 'aSize', 'aAlpha'] as const) {
-      (this.geom.getAttribute(name) as THREE.BufferAttribute).needsUpdate = true
-    }
+    ;(this.geom.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true
+    ;(this.geom.getAttribute('aAlpha') as THREE.BufferAttribute).needsUpdate = true
   }
 
   get live(): number {

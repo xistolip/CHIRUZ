@@ -794,7 +794,7 @@ export class Game {
     this.versusArena.clear()
     this.deps.audio.stopMusic()
     this.input.dispose()
-    this.world.clear()
+    this.world.dispose()
     this.player.dispose()
     this.fx.dispose(this.scene)
     this.physics.dispose()

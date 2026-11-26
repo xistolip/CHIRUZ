@@ -22,6 +22,8 @@ type Binding = { body: RAPIER.RigidBody; object: THREE.Object3D; prev: THREE.Vec
 export class Physics {
   readonly world: RAPIER.World
   private bindings: Binding[] = []
+  private readonly syncPosition = new THREE.Vector3()
+  private readonly syncRotation = new THREE.Quaternion()
 
   constructor(gravity = -24) {
     this.world = new RAPIER.World({ x: 0, y: gravity, z: 0 })
@@ -40,15 +42,13 @@ export class Physics {
 
   /** Copy body transforms to their objects, blending the last two steps by `alpha`. */
   sync(alpha: number): void {
-    const cur = new THREE.Vector3()
-    const curRot = new THREE.Quaternion()
     for (const b of this.bindings) {
       const t = b.body.translation()
       const r = b.body.rotation()
-      cur.set(t.x, t.y, t.z)
-      curRot.set(r.x, r.y, r.z, r.w)
-      b.object.position.lerpVectors(b.prev, cur, alpha)
-      b.object.quaternion.slerpQuaternions(b.prevRot, curRot, alpha)
+      this.syncPosition.set(t.x, t.y, t.z)
+      this.syncRotation.set(r.x, r.y, r.z, r.w)
+      b.object.position.lerpVectors(b.prev, this.syncPosition, alpha)
+      b.object.quaternion.slerpQuaternions(b.prevRot, this.syncRotation, alpha)
     }
   }
 
