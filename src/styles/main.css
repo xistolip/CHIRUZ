@@ -97,6 +97,27 @@ h1, h2, p, dl, dd, ul { margin: 0; padding: 0; }
 ul { list-style: none; }
 kbd { font: inherit; }
 
+/* Medidor de rendimiento: solo aparece durante una partida y nunca intercepta toques. */
+.fps-meter {
+  position: fixed;
+  top: calc(8px + var(--safe-t));
+  right: calc(10px + var(--safe-r));
+  z-index: 20;
+  padding: 3px 6px;
+  border: 1px solid rgba(233, 228, 216, 0.16);
+  border-radius: 3px;
+  background: rgba(12, 11, 18, 0.58);
+  color: rgba(233, 228, 216, 0.62);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  opacity: 0.72;
+  pointer-events: none;
+  user-select: none;
+}
+
 /* Foco visible en todo lo accionable (teclado y mando) */
 :is(button, input, [tabindex]):focus-visible {
   outline: 2px solid var(--amber);

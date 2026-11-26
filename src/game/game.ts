@@ -101,6 +101,9 @@ export class Game {
   private fade = 0
   private fadeDir = 0
   private hudTimer = 0
+  private fpsElapsed = 0
+  private fpsFrames = 0
+  private fpsVisible = false
   private orbit = 0
   private orbitCenter = new THREE.Vector3(0, 1.5, -4)
   private pendingPuzzle: PuzzleKind | undefined
@@ -722,6 +725,29 @@ export class Game {
   }
 
   private render(alpha: number, frameSeconds: number): void {
+    const fpsActive = this.screen === 'playing' || this.screen === 'versus'
+    if (fpsActive) {
+      if (!this.fpsVisible) {
+        this.fpsVisible = true
+        this.fpsElapsed = 0
+        this.fpsFrames = 0
+      }
+      // No contamos pausas largas ni muestras inválidas: no son FPS de render reales.
+      if (frameSeconds > 0 && frameSeconds <= 1) {
+        this.fpsElapsed += frameSeconds
+        this.fpsFrames += 1
+      }
+      if (this.fpsElapsed >= 0.4 && this.fpsFrames > 0) {
+        this.deps.ui.setFps(this.fpsFrames / this.fpsElapsed)
+        this.fpsElapsed = 0
+        this.fpsFrames = 0
+      }
+    } else if (this.fpsVisible) {
+      this.fpsVisible = false
+      this.fpsElapsed = 0
+      this.fpsFrames = 0
+      this.deps.ui.setFps(null)
+    }
     this.physics.sync(alpha)
     if (this.screen === 'versus' || this.screen === 'versus-result') this.versusArena.render(frameSeconds)
     if (this.screen === 'title') {

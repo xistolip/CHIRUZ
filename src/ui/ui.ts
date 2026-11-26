@@ -179,6 +179,7 @@ export class UI {
       el.setAttribute('aria-hidden', String(!on))
     }
     this.root.dataset.activeScreen = s
+    this.show('[data-fps]', s === 'playing' || s === 'versus')
     const layer = this.touchLayer()
     if (layer) {
       layer.classList.toggle('is-live', s === 'playing')
@@ -220,6 +221,20 @@ export class UI {
   }
 
   // ─── HUD ─────────────────────────────────────────────────────────────────
+
+  /** Actualiza el indicador de rendimiento sin forzar repintados innecesarios. */
+  setFps(fps: number | null): void {
+    const el = this.q<HTMLElement>('[data-fps]')
+    if (!el) return
+    if (fps === null || !Number.isFinite(fps) || fps <= 0) {
+      el.hidden = true
+      return
+    }
+    const value = Math.max(1, Math.round(fps))
+    const text = `${value} FPS`
+    if (el.textContent !== text) el.textContent = text
+    el.hidden = false
+  }
 
   setHud(s: HudState): void {
     const ratio = clamp(s.health / Math.max(1, s.maxHealth), 0, 1)
@@ -844,6 +859,7 @@ export class UI {
   <div class="flash flash-pickup" data-hud-flash="pickup" aria-hidden="true"></div>
   <div class="flash flash-solve" data-hud-flash="solve" aria-hidden="true"></div>
   <div class="fade" data-hud-fade aria-hidden="true"></div>
+  <div class="fps-meter" data-fps hidden aria-hidden="true">— FPS</div>
 
   <div class="screen screen-title is-active" data-screen="title">
     <div class="stone-bg" aria-hidden="true"></div>
