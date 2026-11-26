@@ -34,6 +34,7 @@ export class Renderer {
   private frameEma = 1 / 60
   private performanceSamples = 0
   private effectsSuppressed = false
+  private readonly mobile = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
   private scene?: THREE.Scene
   private camera?: THREE.PerspectiveCamera
   private composerPromise?: Promise<void>
@@ -56,7 +57,11 @@ export class Renderer {
 
   applyQuality(quality: Quality): void {
     this.preset = QUALITY_PRESETS[quality]
-    this.adaptiveRatio = Math.min(window.devicePixelRatio || 1, this.preset.pixelRatio)
+    // En móviles limitamos píxeles, no geometría: el detalle de los modelos se conserva
+    // mientras la GPU tiene margen para sostener 60 Hz y caer de forma limpia hacia 30 Hz.
+    const mobileMax = quality === 'high' ? 1.05 : quality === 'medium' ? 0.98 : 0.86
+    const pixelMax = this.mobile ? Math.min(this.preset.pixelRatio, mobileMax) : this.preset.pixelRatio
+    this.adaptiveRatio = Math.min(window.devicePixelRatio || 1, pixelMax)
     this.frameEma = 1 / 60
     this.performanceSamples = 0
     this.effectsSuppressed = false
@@ -132,8 +137,9 @@ export class Renderer {
     this.frameEma += (frameSeconds - this.frameEma) * 0.08
     this.performanceSamples += 1
     if (this.performanceSamples < 8) return
-    const deviceMax = Math.min(window.devicePixelRatio || 1, this.preset.pixelRatio)
-    const minRatio = this.preset === QUALITY_PRESETS.low ? 0.55 : this.preset === QUALITY_PRESETS.medium ? 0.65 : 0.72
+    const mobileMax = this.preset === QUALITY_PRESETS.high ? 1.05 : this.preset === QUALITY_PRESETS.medium ? 0.98 : 0.86
+    const deviceMax = Math.min(window.devicePixelRatio || 1, this.preset.pixelRatio, this.mobile ? mobileMax : Infinity)
+    const minRatio = this.preset === QUALITY_PRESETS.low ? (this.mobile ? 0.5 : 0.55) : this.preset === QUALITY_PRESETS.medium ? (this.mobile ? 0.58 : 0.65) : (this.mobile ? 0.64 : 0.72)
     let next = this.adaptiveRatio
     if (this.frameEma > 1 / 20) next = Math.max(minRatio, this.adaptiveRatio - 0.1)
     else if (this.frameEma > 1 / 35) next = Math.max(minRatio, this.adaptiveRatio - 0.05)
@@ -145,7 +151,7 @@ export class Renderer {
       this.resize()
     }
     this.performanceSamples = 0
-    const shouldSuppress = this.preset !== QUALITY_PRESETS.low && this.frameEma > 1 / 24
+    const shouldSuppress = this.preset !== QUALITY_PRESETS.low && this.frameEma > (this.mobile ? 1 / 27 : 1 / 24)
     const shouldRestore = this.effectsSuppressed && this.frameEma < 1 / 52
     if (shouldSuppress && !this.effectsSuppressed) {
       this.effectsSuppressed = true

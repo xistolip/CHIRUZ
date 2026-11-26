@@ -832,9 +832,15 @@ export class Enemies {
       }
       case 'chase': {
         // El murciélago no puede aterrizar en el pecho del jugador: se queda algo más alto.
-        const stop = u.attackRange * (u.kind === 'bat' ? 0.55 : 0.8)
+        const stop = u.attackRange * (u.kind === 'bat' ? 0.55 : u.kind === 'boss' ? 1.05 : 0.8)
         if (flat > stop) {
-          desired.set((off.x / flat) * u.speed, 0, (off.z / flat) * u.speed)
+          const nx = off.x / flat
+          const nz = off.z / flat
+          const approach = u.kind === 'boss' ? THREE.MathUtils.clamp((flat - stop) * 0.7, 0.35, 1) : 1
+          // El guardián no corre en línea recta: mantiene distancia, gira alrededor de CHIRUZ
+          // y cambia de lado lentamente, haciendo sus ataques más legibles y menos robóticos.
+          const orbit = u.kind === 'boss' ? Math.sin(this.time * 0.9 + u.phase) * 0.62 : 0
+          desired.set((nx * approach - nz * orbit) * u.speed, 0, (nz * approach + nx * orbit) * u.speed)
           this.face(off.x, off.z, u)
           clip = u.kind === 'boss' && flat > u.attackRange * 2.2 ? 'run' : 'walk'
         } else {
@@ -935,12 +941,15 @@ export class Enemies {
     const breathing = Math.sin(this.time * 2.2 + u.phase) * 0.018
     const attack = u.state === 'attack' ? Math.sin(THREE.MathUtils.clamp(u.stateTime / ATTACK_TIME, 0, 1) * Math.PI) : 0
     const hurt = u.flinch > 0 ? Math.min(1, u.flinch / 0.35) : 0
-    u.visual.position.y = Math.sin(this.time * 2.2 + u.phase) * 0.008
-    u.visual.rotation.z = (u.state === 'attack' ? -attack * 0.055 : breathing * 0.35) + hurt * 0.06
-    if (accent.chest) accent.chest.rotation.x += breathing * 0.35 - attack * 0.08 + hurt * 0.12
-    if (accent.head) accent.head.rotation.z += breathing * 0.25 - hurt * 0.08
-    if (accent.leftArm) accent.leftArm.rotation.x += attack * 0.16 + hurt * 0.05
-    if (accent.rightArm) accent.rightArm.rotation.x += attack * 0.22 + hurt * 0.05
+    const boss = u.kind === 'boss'
+    const telegraph = boss && u.shootCd > 0 && u.shootCd < 0.7 ? 1 - u.shootCd / 0.7 : 0
+    u.visual.position.y = Math.sin(this.time * (boss ? 1.7 : 2.2) + u.phase) * (boss ? 0.014 : 0.008)
+    u.visual.rotation.z = (u.state === 'attack' ? -attack * (boss ? 0.1 : 0.055) : breathing * (boss ? 0.55 : 0.35)) + hurt * 0.06
+    if (boss) u.visual.rotation.x = Math.sin(this.time * 1.4 + u.phase) * 0.018 - telegraph * 0.05
+    if (accent.chest) accent.chest.rotation.x += breathing * (boss ? 0.65 : 0.35) - attack * (boss ? 0.14 : 0.08) + hurt * 0.12
+    if (accent.head) accent.head.rotation.z += breathing * (boss ? 0.42 : 0.25) - hurt * 0.08
+    if (accent.leftArm) accent.leftArm.rotation.x += attack * (boss ? 0.28 : 0.16) + hurt * 0.05 + telegraph * 0.1
+    if (accent.rightArm) accent.rightArm.rotation.x += attack * (boss ? 0.34 : 0.22) + hurt * 0.05 + telegraph * 0.1
   }
 
   /** Slime: saltos parabólicos con aplastar/estirar que conserva el volumen. */
@@ -1092,7 +1101,10 @@ export class Enemies {
     if (!alive || u.shootCd > 0) return
     const dist = Math.hypot(player.x - u.pos.x, player.z - u.pos.z)
     if (dist < SHOOT_MIN || dist > SHOOT_MAX) return
-    u.shootCd = SHOOT_INTERVAL * (0.85 + Math.random() * 0.3)
+    // Al bajar de la mitad de vida entra en una segunda fase: dispara un poco antes,
+    // pero conserva una pausa suficiente para que el proyectil pueda esquivarse.
+    const enrage = u.health / Math.max(1, u.maxHealth) < 0.5
+    u.shootCd = (enrage ? SHOOT_INTERVAL * 0.78 : SHOOT_INTERVAL) * (0.9 + Math.random() * 0.2)
     const from = this.chest(u, this.s4).clone()
     const dir = this.s5.set(player.x - from.x, player.y + 0.1 - from.y, player.z - from.z)
     if (dir.lengthSq() < 1e-8) return
