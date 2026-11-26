@@ -16,7 +16,8 @@ export const QUALITY_PRESETS: Record<Quality, Preset> = {
 export function suggestQuality(): Quality {
   const coarse = matchMedia('(pointer: coarse)').matches
   const cores = navigator.hardwareConcurrency ?? 4
-  if (coarse || cores <= 6) return 'medium'
+  if (coarse || cores <= 6) return 'low'
+  if (cores <= 10) return 'medium'
   return 'high'
 }
 
@@ -32,6 +33,7 @@ export class Renderer {
   private adaptiveRatio = 1
   private frameEma = 1 / 60
   private performanceSamples = 0
+  private effectsSuppressed = false
   private scene?: THREE.Scene
   private camera?: THREE.PerspectiveCamera
   private composerPromise?: Promise<void>
@@ -57,6 +59,7 @@ export class Renderer {
     this.adaptiveRatio = Math.min(window.devicePixelRatio || 1, this.preset.pixelRatio)
     this.frameEma = 1 / 60
     this.performanceSamples = 0
+    this.effectsSuppressed = false
     this.gl.shadowMap.enabled = this.preset.shadows
     this.gl.setPixelRatio(this.adaptiveRatio)
     this.composerGeneration += 1
@@ -69,7 +72,7 @@ export class Renderer {
   }
 
   private ensureComposer(scene: THREE.Scene, camera: THREE.PerspectiveCamera): EffectComposer | undefined {
-    if (!this.preset.bloom) return undefined
+    if (!this.preset.bloom || this.effectsSuppressed) return undefined
     if (this.composer && this.scene === scene && this.camera === camera) return this.composer
     if (!this.composerPromise) {
       const generation = this.composerGeneration
@@ -128,11 +131,12 @@ export class Renderer {
     if (frameSeconds <= 0.001 || frameSeconds >= 0.12) return
     this.frameEma += (frameSeconds - this.frameEma) * 0.08
     this.performanceSamples += 1
-    if (this.performanceSamples < 24) return
+    if (this.performanceSamples < 8) return
     const deviceMax = Math.min(window.devicePixelRatio || 1, this.preset.pixelRatio)
-    const minRatio = this.preset === QUALITY_PRESETS.low ? deviceMax : this.preset === QUALITY_PRESETS.medium ? 0.78 : 0.86
+    const minRatio = this.preset === QUALITY_PRESETS.low ? 0.55 : this.preset === QUALITY_PRESETS.medium ? 0.65 : 0.72
     let next = this.adaptiveRatio
-    if (this.frameEma > 1 / 42) next = Math.max(minRatio, this.adaptiveRatio - 0.05)
+    if (this.frameEma > 1 / 20) next = Math.max(minRatio, this.adaptiveRatio - 0.1)
+    else if (this.frameEma > 1 / 35) next = Math.max(minRatio, this.adaptiveRatio - 0.05)
     else if (this.frameEma < 1 / 57) next = Math.min(deviceMax, this.adaptiveRatio + 0.025)
     if (Math.abs(next - this.adaptiveRatio) >= 0.01) {
       this.adaptiveRatio = next
@@ -141,5 +145,18 @@ export class Renderer {
       this.resize()
     }
     this.performanceSamples = 0
+    const shouldSuppress = this.preset !== QUALITY_PRESETS.low && this.frameEma > 1 / 24
+    const shouldRestore = this.effectsSuppressed && this.frameEma < 1 / 52
+    if (shouldSuppress && !this.effectsSuppressed) {
+      this.effectsSuppressed = true
+      this.gl.shadowMap.enabled = false
+      this.bloom?.dispose()
+      this.composer = undefined
+      this.bloom = undefined
+      this.composerPromise = undefined
+    } else if (shouldRestore) {
+      this.effectsSuppressed = false
+      this.gl.shadowMap.enabled = this.preset.shadows
+    }
   }
 }

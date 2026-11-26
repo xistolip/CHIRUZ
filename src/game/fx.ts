@@ -202,7 +202,7 @@ export class Particles {
   }
 
   setQuality(quality: 'low' | 'medium' | 'high'): void {
-    this.budget = quality === 'low' ? 520 : quality === 'medium' ? 900 : MAX
+    this.budget = quality === 'low' ? 140 : quality === 'medium' ? 300 : 560
     if (this.n > this.budget) this.n = this.budget
     this.geom.setDrawRange(0, this.n)
   }
