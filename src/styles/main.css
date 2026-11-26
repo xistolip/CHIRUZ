@@ -721,6 +721,7 @@ kbd { font: inherit; }
 .set-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(268px, 1fr)); gap: 12px; }
 .set-block { padding: 10px 12px; background: rgba(0, 0, 0, 0.34); border: 1px solid var(--line); }
 .set-inline { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 54px; flex-wrap: wrap; }
+.set-fullscreen { min-width: 0; padding: 8px 12px; font-size: 11px; letter-spacing: 0.06em; }
 .set-label { font-size: 12px; font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase; color: var(--text-dim); }
 .set-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 .set-out { font-family: var(--font-display); font-size: 15px; color: var(--amber); font-variant-numeric: tabular-nums; }

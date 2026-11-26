@@ -99,6 +99,7 @@ type ActionName =
   | 'versus-join'
   | 'versus-rematch'
   | 'versus-back'
+  | 'fullscreen'
 
 const ICON = {
   fragment:
@@ -523,6 +524,26 @@ export class UI {
       if (!input.matches(':focus')) input.value = d.playerName
     }
     document.documentElement.classList.toggle('no-motion', d.reducedMotion)
+    this.syncFullscreenButton()
+  }
+
+  private syncFullscreenButton(): void {
+    const button = this.q<HTMLButtonElement>('[data-action="fullscreen"]')
+    if (!button) return
+    const supported = typeof document.documentElement.requestFullscreen === 'function'
+    button.hidden = !supported
+    button.textContent = this.t(document.fullscreenElement ? 'fullscreen.exit' : 'fullscreen.enter')
+    button.setAttribute('aria-pressed', String(Boolean(document.fullscreenElement)))
+  }
+
+  private async toggleFullscreen(): Promise<void> {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await document.documentElement.requestFullscreen()
+    } catch {
+      this.toast(this.t('fullscreen.unsupported'), 'bad')
+    }
+    this.syncFullscreenButton()
   }
 
   private slider(name: string, value: number, fill: number): void {
@@ -555,6 +576,11 @@ export class UI {
     this.root.addEventListener('input', this.onInput)
     this.root.addEventListener('change', this.onChange)
     document.addEventListener('keydown', this.onKey, true)
+    document.addEventListener('fullscreenchange', this.onFullscreenChange)
+  }
+
+  private onFullscreenChange = (): void => {
+    this.syncFullscreenButton()
   }
 
   private onClick = (e: Event): void => {
@@ -616,6 +642,9 @@ export class UI {
       case 'settings':
         this.openPanel('settings')
         this.actions.onOpenSettings()
+        break
+      case 'fullscreen':
+        void this.toggleFullscreen()
         break
       case 'close-settings':
       case 'close-board':
@@ -1085,6 +1114,10 @@ export class UI {
         <div class="set-block set-inline">
           <span class="set-label" data-i18n="settings.motion"></span>
           <button class="toggle" type="button" data-toggle="reducedMotion" aria-pressed="false"><i class="toggle-knob" aria-hidden="true"></i></button>
+        </div>
+        <div class="set-block set-inline set-fullscreen-block">
+          <span class="set-label" data-i18n="settings.fullscreen"></span>
+          <button class="btn btn-small set-fullscreen" type="button" data-action="fullscreen" aria-pressed="false"></button>
         </div>
         <div class="set-block">
           <div class="name-row">
