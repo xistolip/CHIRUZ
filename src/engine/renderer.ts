@@ -1,30 +1,28 @@
 import * as THREE from 'three'
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
+import type { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
+import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import type { Quality } from './save'
 
 type Preset = { pixelRatio: number; shadows: boolean; shadowMap: number; bloom: boolean; antialias: boolean }
 export const QUALITY_PRESETS: Record<Quality, Preset> = {
-  low: { pixelRatio: 1, shadows: false, shadowMap: 512, bloom: false, antialias: false },
-  // Valores moderados: mantienen AA y sombras, pero evitan renderizar muchos píxeles
-  // duplicados en móviles y portátiles con pantalla HiDPI.
-  medium: { pixelRatio: 1.25, shadows: true, shadowMap: 768, bloom: false, antialias: true },
-  high: { pixelRatio: 1.6, shadows: true, shadowMap: 1536, bloom: true, antialias: true },
+  low: { pixelRatio: 0.9, shadows: false, shadowMap: 512, bloom: false, antialias: false },
+  // Medio conserva AA y sombras, pero baja el número de píxeles en teléfonos y portátiles.
+  medium: { pixelRatio: 1.1, shadows: true, shadowMap: 768, bloom: false, antialias: true },
+  // High sigue siendo vistoso, pero evita el coste excesivo de 1.6x y solo carga bloom si se usa.
+  high: { pixelRatio: 1.35, shadows: true, shadowMap: 1024, bloom: true, antialias: true },
 }
 
 /** Pick a starting quality from device hints; the player can override it in Settings. */
 export function suggestQuality(): Quality {
   const coarse = matchMedia('(pointer: coarse)').matches
   const cores = navigator.hardwareConcurrency ?? 4
-  if (coarse || cores <= 4) return 'medium'
+  if (coarse || cores <= 6) return 'medium'
   return 'high'
 }
 
 /**
- * Owns the WebGL renderer, the optional post-processing chain and resize handling.
- * Scenes call `render(scene, camera)`; they never touch the composer directly.
+ * Owns the WebGL renderer and an optional, lazily loaded post-processing chain.
+ * The bloom modules are split from the initial bundle and are requested only for high quality.
  */
 export class Renderer {
   readonly gl: THREE.WebGLRenderer
@@ -33,6 +31,8 @@ export class Renderer {
   private preset: Preset
   private scene?: THREE.Scene
   private camera?: THREE.PerspectiveCamera
+  private composerPromise?: Promise<void>
+  private composerGeneration = 0
 
   constructor(readonly canvas: HTMLCanvasElement, quality: Quality) {
     this.preset = QUALITY_PRESETS[quality]
@@ -53,26 +53,41 @@ export class Renderer {
     this.preset = QUALITY_PRESETS[quality]
     this.gl.shadowMap.enabled = this.preset.shadows
     this.gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.preset.pixelRatio))
+    this.composerGeneration += 1
     this.bloom?.dispose()
     this.composer?.dispose()
     this.composer = undefined
     this.bloom = undefined
+    this.composerPromise = undefined
     this.resize()
   }
 
   private ensureComposer(scene: THREE.Scene, camera: THREE.PerspectiveCamera): EffectComposer | undefined {
     if (!this.preset.bloom) return undefined
     if (this.composer && this.scene === scene && this.camera === camera) return this.composer
-    this.scene = scene
-    this.camera = camera
-    const size = this.gl.getSize(new THREE.Vector2())
-    this.composer = new EffectComposer(this.gl)
-    this.composer.addPass(new RenderPass(scene, camera))
-    this.bloom = new UnrealBloomPass(size, 0.45, 0.3, 1.6)
-    this.composer.addPass(this.bloom)
-    this.composer.addPass(new OutputPass())
-    this.composer.setSize(size.x, size.y)
-    return this.composer
+    if (!this.composerPromise) {
+      const generation = this.composerGeneration
+      this.composerPromise = Promise.all([
+        import('three/examples/jsm/postprocessing/EffectComposer.js'),
+        import('three/examples/jsm/postprocessing/RenderPass.js'),
+        import('three/examples/jsm/postprocessing/UnrealBloomPass.js'),
+        import('three/examples/jsm/postprocessing/OutputPass.js'),
+      ]).then(([composerModule, renderModule, bloomModule, outputModule]) => {
+        if (!this.preset.bloom || generation !== this.composerGeneration) return
+        this.scene = scene
+        this.camera = camera
+        const size = this.gl.getSize(new THREE.Vector2())
+        const composer = new composerModule.EffectComposer(this.gl)
+        composer.addPass(new renderModule.RenderPass(scene, camera))
+        const bloom = new bloomModule.UnrealBloomPass(size, 0.38, 0.28, 1.6)
+        composer.addPass(bloom)
+        composer.addPass(new outputModule.OutputPass())
+        composer.setSize(size.x, size.y)
+        this.composer = composer
+        this.bloom = bloom
+      }).catch(() => undefined)
+    }
+    return undefined
   }
 
   resize(): void {

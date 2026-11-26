@@ -1,9 +1,13 @@
 import * as THREE from 'three'
+import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import type { Assets } from '../engine/assets'
 import type { Physics } from '../engine/physics'
 import type { Particles } from './fx'
 import type { Player, PlayerEvents } from './player'
 import type { VersusClient } from './versusClient'
 import type { VersusPhase, VersusState, VersusWeapon, VersusWeaponSnapshot } from './versusProtocol'
+import { MODEL_URLS } from './assetUrls'
 
 export type VersusHudState = {
   phase: VersusPhase
@@ -22,27 +26,49 @@ export type VersusHudState = {
 }
 
 const SPAWNS = [new THREE.Vector3(-6.4, 0, 0), new THREE.Vector3(6.4, 0, 0)]
+const ARENA_WIDTH = 22
+const ARENA_DEPTH = 16
+const REMOTE_HEIGHT = 1.78
 
+type RemoteClip = 'idle' | 'walk' | 'run' | 'slash' | 'hurt'
+
+/**
+ * Arena exterior del Versus. El servidor conserva el rectángulo de 20x14; la escena añade
+ * un margen visual, terreno solar y decorado compartido sin aumentar el coste de red.
+ * El rival remoto reutiliza el GLB riggeado de CHIRUZ que ya está en la caché de Assets.
+ */
 export class VersusArena {
   readonly group = new THREE.Group()
   private readonly colliders: ReturnType<Physics['addStaticBox']>[] = []
   private readonly remote = new THREE.Group()
   private readonly remoteTarget = new THREE.Vector3()
   private readonly remotePosition = new THREE.Vector3()
+  private readonly previousRemoteTarget = new THREE.Vector3()
+  private readonly remoteDelta = new THREE.Vector3()
+  private readonly localCorrection = new THREE.Vector3()
   private readonly weaponNodes = new Map<string, THREE.Group>()
-  private readonly lights: THREE.PointLight[] = []
+  private readonly lights: THREE.DirectionalLight[] = []
+  private readonly ownedGeometries = new Set<THREE.BufferGeometry>()
+  private readonly ownedMaterials = new Set<THREE.Material>()
+  private remoteMixer?: THREE.AnimationMixer
+  private readonly remoteActions: Partial<Record<RemoteClip, THREE.AnimationAction>> = {}
+  private remoteClip: RemoteClip | null = null
+  private remoteModelReady = false
+  private remoteLoading?: Promise<void>
   private built = false
   private active = false
   private seat: 0 | 1 = 0
   private state?: VersusState
-  private localAction: 'idle' | 'attack' | 'hurt' | 'dodge' | 'victory' = 'idle'
+  private remoteAction: VersusState['players'][number]['action'] = 'idle'
+  private remoteSpeed = 0
   private poseTimer = 0
   private pulse = 0
+  private sun?: THREE.DirectionalLight
 
-  constructor(private readonly deps: { scene: THREE.Scene; physics: Physics; player: Player; fx: Particles; client: VersusClient }) {
+  constructor(private readonly deps: { scene: THREE.Scene; physics: Physics; player: Player; fx: Particles; client: VersusClient; assets: Assets }) {
     deps.scene.add(this.group)
     this.group.visible = false
-    this.buildRemote()
+    this.buildRemoteFallback()
   }
 
   enter(seat: 0 | 1): void {
@@ -53,11 +79,14 @@ export class VersusArena {
     this.remote.visible = true
     this.deps.player.spawn(SPAWNS[seat].clone(), seat === 0 ? -Math.PI / 2 : Math.PI / 2)
     this.deps.player.setAimParts([])
-    this.localAction = 'idle'
+    this.remoteAction = 'idle'
     this.poseTimer = 0
     this.state = undefined
     this.remotePosition.copy(SPAWNS[seat === 0 ? 1 : 0])
     this.remoteTarget.copy(this.remotePosition)
+    this.previousRemoteTarget.copy(this.remotePosition)
+    this.remoteSpeed = 0
+    void this.ensureRemoteModel()
   }
 
   step(dt: number): PlayerEvents {
@@ -70,11 +99,9 @@ export class VersusArena {
       this.deps.client.sendPose({ x: p.x, y: p.y, z: p.z, yaw: this.deps.player.yaw, sentAt: performance.now() })
     }
     if (events.strike) {
-      this.localAction = 'attack'
       this.deps.client.sendAction({ kind: 'attack', x: this.deps.player.position.x, z: this.deps.player.position.z, dx: this.deps.player.forward.x, dz: this.deps.player.forward.z })
     }
     if (events.dashed) {
-      this.localAction = 'dodge'
       this.deps.client.sendAction({ kind: 'dodge' })
     }
     return events
@@ -85,14 +112,21 @@ export class VersusArena {
     this.state = state
     const other = state.players.find(p => p.seat !== this.seat)
     if (other) {
+      this.previousRemoteTarget.copy(this.remoteTarget)
       this.remoteTarget.set(other.x, other.y, other.z)
+      this.remoteDelta.subVectors(this.remoteTarget, this.previousRemoteTarget)
+      this.remoteSpeed = Math.min(12, this.remoteDelta.length() * 20)
+      this.remoteAction = other.action
       if (this.remotePosition.distanceTo(this.remoteTarget) > 2.3) this.remotePosition.copy(this.remoteTarget)
+    } else {
+      this.remoteAction = 'idle'
+      this.remoteSpeed = 0
     }
     const mine = state.players.find(p => p.seat === this.seat)
     if (mine) {
-      this.localAction = mine.action
       const local = this.deps.player.position
-      if (local.distanceTo(new THREE.Vector3(mine.x, mine.y, mine.z)) > 1.5) this.deps.player.correctNetworkPosition(mine.x, mine.y, mine.z, mine.yaw)
+      this.localCorrection.set(mine.x, mine.y, mine.z)
+      if (local.distanceTo(this.localCorrection) > 1.5) this.deps.player.correctNetworkPosition(mine.x, mine.y, mine.z, mine.yaw)
     }
     this.syncWeapons(state.weapons)
   }
@@ -102,13 +136,28 @@ export class VersusArena {
     const k = 1 - Math.exp(-frameSeconds / 0.06)
     this.remotePosition.lerp(this.remoteTarget, k)
     this.remote.position.copy(this.remotePosition)
-    this.remote.rotation.y = this.remoteYaw()
-    this.remote.scale.y = this.localAction === 'hurt' ? 0.92 : 1
+    this.remote.rotation.y = this.remoteYaw() + Math.PI / 2
+    const moving = this.remoteSpeed > 0.35
+    const wanted: RemoteClip = this.remoteAction === 'attack' || this.remoteAction === 'victory'
+      ? 'slash'
+      : this.remoteAction === 'hurt'
+        ? 'hurt'
+        : moving && this.remoteSpeed > 4.6
+          ? 'run'
+          : moving
+            ? 'walk'
+            : 'idle'
+    this.setRemoteClip(wanted)
+    this.remoteMixer?.update(frameSeconds)
+    const hurtPulse = this.remoteAction === 'hurt' ? 0.92 : 1
+    const dodgePulse = this.remoteAction === 'dodge' ? 1.08 + Math.sin(this.pulse * 24) * 0.03 : 1
+    this.remote.scale.set(1, hurtPulse, dodgePulse)
     this.pulse += frameSeconds
     for (const node of this.weaponNodes.values()) {
       node.rotation.y += frameSeconds * 0.8
       node.position.y += Math.sin(this.pulse * 2.6 + node.position.x) * frameSeconds * 0.04
     }
+    if (this.sun) this.sun.position.x = Math.sin(this.pulse * 0.025) * 16 + 7
   }
 
   hud(connection: string): VersusHudState {
@@ -151,64 +200,215 @@ export class VersusArena {
     for (const collider of this.colliders) this.deps.physics.world.removeCollider(collider, true)
     this.colliders.length = 0
     this.weaponNodes.clear()
-    this.group.clear()
-    this.group.add(this.remote)
+    this.disposeArenaVisuals()
     this.built = false
     this.state = undefined
+    this.remoteAction = 'idle'
+    this.remoteSpeed = 0
   }
 
   private build(): void {
-    const floorMat = new THREE.MeshStandardMaterial({ color: '#222936', roughness: 0.88, metalness: 0.12 })
-    const wallMat = new THREE.MeshStandardMaterial({ color: '#3d3540', roughness: 0.94, metalness: 0.08 })
-    const trimMat = new THREE.MeshStandardMaterial({ color: '#a14b35', roughness: 0.55, metalness: 0.4, emissive: '#30100d', emissiveIntensity: 0.28 })
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(22, 0.5, 16), floorMat)
-    floor.position.y = -0.25
+    const groundTexture = patternTexture('#718151', '#9baa68', 5)
+    const groundMat = this.trackMaterial(new THREE.MeshStandardMaterial({ map: groundTexture, color: '#bac78b', roughness: 0.98, metalness: 0 }))
+    const stoneTexture = patternTexture('#606b70', '#879094', 4)
+    const stoneMat = this.trackMaterial(new THREE.MeshStandardMaterial({ map: stoneTexture, color: '#9da5a0', roughness: 0.92, metalness: 0.04 }))
+    const woodMat = this.trackMaterial(new THREE.MeshStandardMaterial({ color: '#5d3d2b', roughness: 0.9, metalness: 0 }))
+    const accentMat = this.trackMaterial(new THREE.MeshStandardMaterial({ color: '#c7593e', roughness: 0.55, metalness: 0.25, emissive: '#35100b', emissiveIntensity: 0.22 }))
+
+    const floor = this.mesh(new THREE.BoxGeometry(ARENA_WIDTH, 0.35, ARENA_DEPTH), groundMat)
+    floor.position.y = -0.18
     floor.receiveShadow = true
     this.group.add(floor)
-    this.colliders.push(this.deps.physics.addStaticBox(new THREE.Vector3(0, -0.25, 0), new THREE.Vector3(22, 0.5, 16)))
-    const walls: Array<[THREE.Vector3, THREE.Vector3]> = [
-      [new THREE.Vector3(0, 1.7, -7.8), new THREE.Vector3(22, 3.5, 0.5)],
-      [new THREE.Vector3(0, 1.7, 7.8), new THREE.Vector3(22, 3.5, 0.5)],
-      [new THREE.Vector3(-10.8, 1.7, 0), new THREE.Vector3(0.5, 3.5, 16)],
-      [new THREE.Vector3(10.8, 1.7, 0), new THREE.Vector3(0.5, 3.5, 16)],
+    this.colliders.push(this.deps.physics.addStaticBox(new THREE.Vector3(0, -0.18, 0), new THREE.Vector3(ARENA_WIDTH, 0.35, ARENA_DEPTH)))
+
+    // Límites físicos bajos: se leen como rocas y no como muros de mazmorra.
+    const bounds: Array<[THREE.Vector3, THREE.Vector3]> = [
+      [new THREE.Vector3(0, 0.5, -7.65), new THREE.Vector3(22, 1, 0.45)],
+      [new THREE.Vector3(0, 0.5, 7.65), new THREE.Vector3(22, 1, 0.45)],
+      [new THREE.Vector3(-10.65, 0.5, 0), new THREE.Vector3(0.45, 1, 15.4)],
+      [new THREE.Vector3(10.65, 0.5, 0), new THREE.Vector3(0.45, 1, 15.4)],
     ]
-    for (const [position, size] of walls) {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z), wallMat)
-      mesh.position.copy(position)
-      mesh.castShadow = true
-      mesh.receiveShadow = true
-      this.group.add(mesh)
+    for (const [position, size] of bounds) {
+      const rocks = this.mesh(new THREE.BoxGeometry(size.x, size.y, size.z), stoneMat)
+      rocks.position.copy(position)
+      rocks.rotation.y = position.x === 0 ? 0.05 : 0.1
+      rocks.castShadow = true
+      rocks.receiveShadow = true
+      this.group.add(rocks)
       this.colliders.push(this.deps.physics.addStaticBox(position, size))
     }
+
+    // Cobertura central: dos pilares bajos, no bloquean la lectura del rival.
     for (const x of [-3.1, 3.1]) {
-      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.72, 2.8, 8), trimMat)
-      pillar.position.set(x, 1.4, 0)
+      const pillar = this.mesh(new THREE.CylinderGeometry(0.58, 0.72, 1.8, 8), stoneMat)
+      pillar.position.set(x, 0.9, 0)
       pillar.castShadow = true
+      pillar.receiveShadow = true
       this.group.add(pillar)
-      this.colliders.push(this.deps.physics.addStaticBox(new THREE.Vector3(x, 1.4, 0), new THREE.Vector3(1.2, 2.8, 1.2)))
+      this.colliders.push(this.deps.physics.addStaticBox(new THREE.Vector3(x, 0.9, 0), new THREE.Vector3(1.15, 1.8, 1.15)))
+      const cap = this.mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.12, 8), accentMat)
+      cap.position.set(x, 1.84, 0)
+      cap.castShadow = true
+      this.group.add(cap)
     }
-    for (const [x, z] of [[-8, -5.8], [8, -5.8], [-8, 5.8], [8, 5.8]]) {
-      const light = new THREE.PointLight('#ff7043', 8, 8, 2)
-      light.position.set(x, 2.4, z)
-      this.group.add(light)
-      this.lights.push(light)
-    }
+
+    this.addOutdoorDecor(woodMat, accentMat)
+    this.buildSunAndSky()
     this.built = true
   }
 
-  private buildRemote(): void {
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.38, 0.9, 5, 10), new THREE.MeshStandardMaterial({ color: '#7ef9ff', roughness: 0.52, metalness: 0.18, emissive: '#123c45', emissiveIntensity: 0.5 }))
-    body.position.y = 0.92
-    body.castShadow = true
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 12), new THREE.MeshStandardMaterial({ color: '#d6c3aa', roughness: 0.82 }))
-    head.position.y = 1.72
-    head.castShadow = true
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.85, 0.06), new THREE.MeshStandardMaterial({ color: '#d7e5f1', metalness: 0.85, roughness: 0.2, emissive: '#23445a', emissiveIntensity: 0.25 }))
-    blade.position.set(0.42, 0.95, -0.1)
-    blade.rotation.z = -0.35
-    blade.castShadow = true
-    this.remote.add(body, head, blade)
-    this.group.add(this.remote)
+  private addOutdoorDecor(woodMat: THREE.Material, accentMat: THREE.Material): void {
+    const trunkGeo = this.geo(new THREE.CylinderGeometry(0.16, 0.22, 1.7, 6))
+    const leafGeo = this.geo(new THREE.IcosahedronGeometry(0.72, 1))
+    const rockGeo = this.geo(new THREE.DodecahedronGeometry(0.42, 0))
+    const leafMat = this.trackMaterial(new THREE.MeshStandardMaterial({ color: '#315746', roughness: 1, metalness: 0 }))
+    const darkLeafMat = this.trackMaterial(new THREE.MeshStandardMaterial({ color: '#25443b', roughness: 1, metalness: 0 }))
+
+    for (const [x, z, scale, dark] of [[-9.2, -6.2, 1.3, false], [9.2, 6.2, 1.25, true], [-9.2, 6.2, 1, true], [9.2, -6.2, 1.05, false]] as Array<[number, number, number, boolean]>) {
+      const tree = new THREE.Group()
+      const trunk = this.mesh(trunkGeo, woodMat)
+      trunk.position.y = 0.85
+      const crown = this.mesh(leafGeo, dark ? darkLeafMat : leafMat)
+      crown.position.y = 1.85
+      crown.scale.set(1.15, 1.35, 1.15)
+      tree.add(trunk, crown)
+      tree.position.set(x, 0, z)
+      tree.scale.setScalar(scale)
+      tree.rotation.y = (x + z) * 0.13
+      this.group.add(tree)
+    }
+
+    const rockMat = this.trackMaterial(new THREE.MeshStandardMaterial({ color: '#68716f', roughness: 1, metalness: 0 }))
+    for (const [x, z, s] of [[-8.3, -4.9, 0.7], [8.4, 4.8, 0.65], [-8.4, 4.8, 0.5], [8.4, -4.8, 0.58], [0, -6.6, 0.38], [0, 6.6, 0.4]] as Array<[number, number, number]>) {
+      const rock = this.mesh(rockGeo, rockMat)
+      rock.position.set(x, 0.3 * s, z)
+      rock.scale.set(s * 1.2, s * 0.8, s)
+      rock.rotation.set(0.2 + s, s * 2, -s)
+      rock.castShadow = true
+      rock.receiveShadow = true
+      this.group.add(rock)
+    }
+
+    const markerMat = this.trackMaterial(new THREE.MeshStandardMaterial({ color: '#c43d38', emissive: '#4e0c0b', emissiveIntensity: 0.55, roughness: 0.62, metalness: 0.25 }))
+    const markerGeo = this.geo(new THREE.CylinderGeometry(0.04, 0.04, 1.3, 6))
+    for (const x of [-7.4, 7.4]) {
+      const marker = this.mesh(markerGeo, markerMat)
+      marker.position.set(x, 0.65, 0)
+      marker.castShadow = true
+      this.group.add(marker)
+    }
+    void accentMat
+  }
+
+  private buildSunAndSky(): void {
+    const scene = this.deps.scene
+    scene.background = new THREE.Color('#9fc4d5')
+    scene.fog = new THREE.Fog('#9fc4d5', 22, 42)
+    const hemi = new THREE.HemisphereLight('#d9f1ff', '#4d5b47', 1.05)
+    this.group.add(hemi)
+    const sun = new THREE.DirectionalLight('#fff1bd', 2.4)
+    sun.position.set(16, 20, 10)
+    sun.castShadow = true
+    sun.shadow.mapSize.set(1024, 1024)
+    sun.shadow.camera.left = -18
+    sun.shadow.camera.right = 18
+    sun.shadow.camera.top = 18
+    sun.shadow.camera.bottom = -18
+    sun.shadow.camera.near = 1
+    sun.shadow.camera.far = 52
+    sun.shadow.bias = -0.0004
+    sun.shadow.normalBias = 0.025
+    const target = new THREE.Object3D()
+    target.position.set(0, 0, 0)
+    sun.target = target
+    this.group.add(target, sun)
+    this.sun = sun
+    this.lights.push(sun)
+  }
+
+  private buildRemoteFallback(): void {
+    const bodyMat = new THREE.MeshStandardMaterial({ color: '#4e7485', roughness: 0.7, metalness: 0.12 })
+    const clothMat = new THREE.MeshStandardMaterial({ color: '#243b58', roughness: 0.9, metalness: 0.02 })
+    const skinMat = new THREE.MeshStandardMaterial({ color: '#bd8f76', roughness: 0.88 })
+    const steelMat = new THREE.MeshStandardMaterial({ color: '#c5d2d8', roughness: 0.24, metalness: 0.82 })
+    const visual = new THREE.Group()
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.56, 4, 8), bodyMat)
+    torso.position.y = 0.92
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 8), skinMat)
+    head.position.y = 1.62
+    const cape = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.8, 4, 1, true), clothMat)
+    cape.position.set(0, 0.85, 0.14)
+    cape.rotation.x = Math.PI
+    const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.4, 3, 6), clothMat)
+    armL.position.set(-0.34, 1.04, 0)
+    armL.rotation.z = -0.25
+    const armR = armL.clone()
+    armR.position.x = 0.34
+    armR.rotation.z = 0.25
+    const sword = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.72, 0.035), steelMat)
+    sword.position.set(0.42, 0.82, -0.18)
+    sword.rotation.z = -0.35
+    visual.add(torso, head, cape, armL, armR, sword)
+    visual.traverse(obj => {
+      const mesh = obj as THREE.Mesh
+      if (mesh.isMesh) { mesh.castShadow = true; mesh.receiveShadow = true }
+    })
+    this.remote.add(visual)
+  }
+
+  private async ensureRemoteModel(): Promise<void> {
+    if (this.remoteModelReady) return
+    if (this.remoteLoading) return this.remoteLoading
+    this.remoteLoading = this.deps.assets.gltf(MODEL_URLS.chiruzAnim).then(gltf => {
+      this.installRemoteRig(gltf)
+    }).catch(() => undefined).finally(() => {
+      this.remoteLoading = undefined
+    })
+    return this.remoteLoading
+  }
+
+  private installRemoteRig(gltf: GLTF): void {
+    const model = cloneRig(gltf.scene)
+    model.updateMatrixWorld(true)
+    const box = new THREE.Box3().setFromObject(model)
+    const size = box.getSize(new THREE.Vector3())
+    const fit = REMOTE_HEIGHT / Math.max(0.05, size.y)
+    model.scale.setScalar(fit)
+    const scaled = new THREE.Box3().setFromObject(model)
+    model.position.y -= scaled.min.y
+    model.traverse(obj => {
+      const mesh = obj as THREE.Mesh
+      if (mesh.isMesh) {
+        mesh.castShadow = true
+        mesh.receiveShadow = true
+        mesh.frustumCulled = true
+      }
+    })
+    this.remote.clear()
+    this.remote.add(model)
+    this.remoteMixer = new THREE.AnimationMixer(model)
+    for (const clip of gltf.animations) {
+      const name = (clip.name || '').toLowerCase() as RemoteClip
+      if (!['idle', 'walk', 'run', 'slash', 'hurt'].includes(name)) continue
+      const action = this.remoteMixer.clipAction(clip)
+      action.setLoop(name === 'slash' || name === 'hurt' ? THREE.LoopOnce : THREE.LoopRepeat, name === 'slash' || name === 'hurt' ? 1 : Infinity)
+      action.clampWhenFinished = name === 'slash' || name === 'hurt'
+      this.remoteActions[name] = action
+    }
+    this.remoteModelReady = true
+    this.remoteClip = null
+    this.setRemoteClip('idle')
+  }
+
+  private setRemoteClip(name: RemoteClip): void {
+    if (name === this.remoteClip) return
+    const next = this.remoteActions[name] ?? this.remoteActions.idle
+    if (!next) return
+    for (const action of Object.values(this.remoteActions)) {
+      if (action && action !== next) action.fadeOut(0.12)
+    }
+    next.reset().fadeIn(0.12).play()
+    this.remoteClip = name
   }
 
   private syncWeapons(weapons: VersusWeaponSnapshot[]): void {
@@ -231,6 +431,69 @@ export class VersusArena {
     const other = this.state?.players.find(p => p.seat !== this.seat)
     return other?.yaw ?? 0
   }
+
+  private mesh<T extends THREE.Mesh>(geometry: T['geometry'], material: THREE.Material): T {
+    const mesh = new THREE.Mesh(geometry, material) as T
+    mesh.frustumCulled = true
+    return mesh
+  }
+
+  private geo<T extends THREE.BufferGeometry>(geometry: T): T {
+    this.ownedGeometries.add(geometry)
+    return geometry
+  }
+
+  private trackMaterial<T extends THREE.Material>(material: T): T {
+    this.ownedMaterials.add(material)
+    return material
+  }
+
+  private disposeArenaVisuals(): void {
+    for (const child of [...this.group.children]) {
+      if (child === this.remote) continue
+      this.group.remove(child)
+    }
+    for (const geometry of this.ownedGeometries) geometry.dispose()
+    for (const material of this.ownedMaterials) {
+      const maybe = material as THREE.Material & { map?: THREE.Texture }
+      maybe.map?.dispose()
+      material.dispose()
+    }
+    this.ownedGeometries.clear()
+    this.ownedMaterials.clear()
+    this.sun = undefined
+    this.lights.length = 0
+  }
+}
+
+function patternTexture(base: string, accent: string, repeat: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas')
+  canvas.width = 128
+  canvas.height = 128
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return new THREE.CanvasTexture(canvas)
+  ctx.fillStyle = base
+  ctx.fillRect(0, 0, 128, 128)
+  let seed = 17
+  const rand = (): number => {
+    seed = (seed * 9301 + 49297) % 233280
+    return seed / 233280
+  }
+  for (let i = 0; i < 180; i += 1) {
+    const x = rand() * 128
+    const y = rand() * 128
+    const size = 1 + rand() * 4
+    ctx.globalAlpha = 0.08 + rand() * 0.15
+    ctx.fillStyle = accent
+    ctx.fillRect(x, y, size, size * (0.5 + rand()))
+  }
+  ctx.globalAlpha = 1
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping
+  texture.repeat.set(repeat, repeat)
+  texture.needsUpdate = true
+  return texture
 }
 
 function weaponMesh(kind: VersusWeapon): THREE.Group {
@@ -253,5 +516,9 @@ function weaponMesh(kind: VersusWeapon): THREE.Group {
     group.add(blade)
   }
   group.scale.setScalar(0.72)
+  group.traverse(obj => {
+    const mesh = obj as THREE.Mesh
+    if (mesh.isMesh) mesh.castShadow = true
+  })
   return group
 }

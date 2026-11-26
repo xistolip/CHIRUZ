@@ -188,6 +188,8 @@ export function installVersusServer(httpServer) {
     room.phase = 'round-over'
     room.phaseEndsAt = Date.now() + 2200
     room.wins[winner] += 1
+    room.seats[winner].action = 'victory'
+    room.seats[winner === 0 ? 1 : 0].action = 'hurt'
     room.event = event(room, { kind: 'round', winner })
     room.revision += 1
   }

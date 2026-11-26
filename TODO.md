@@ -47,6 +47,11 @@ Blueprint aprobado (gbp_843b7232f1c8ba136b62662d, rev. 4): Three.js 3D, **primer
 - [x] Armas recogibles repartidas por la arena: espada, hacha y martillo; ataques, esquiva, daño, rondas, marcador y sangre estilizada mediante partículas.
 - [x] Lobby, estado de host pendiente, HUD de vida/arma/ronda/marcador/conexión, resultado y revancha, todo en español.
 - [ ] Host persistente/publicado pendiente: `public/multiplayer/bootstrap.json` permanece deshabilitado y el cliente no simula una partida online si no existe endpoint.
+- [ ] Actualización visual Versus: sustituir el rival geométrico por el personaje CHIRUZ riggeado, con idle, desplazamiento, ataque, daño, esquiva y victoria sincronizados a partir de `action`.
+- [ ] Actualización de arena: mapa exterior abierto con terreno, sol direccional, cielo, vegetación/rocas decorativas y límites físicos discretos; mantener el mismo rectángulo autoritativo para no romper salas existentes.
+- [ ] Actualización de materiales: paleta de terreno y piedra con texturas procedurales compartidas, grietas/emisión contenida y lectura clara de armas y personajes.
+- [ ] Actualización de rendimiento: geometrías y materiales compartidos, decorado instanciado/cullable, menos luces dinámicas, cero asignaciones evitables en la sincronización de snapshots y presets razonables para móvil.
+- [ ] Actualización funcional: conservar protocolo `chiruz-versus-v1`, reconexión, rondas, combate y servidor Render; añadir pruebas de la nueva representación visual y del mapa sin cambiar la autoridad del servidor.
 
 ## 9. Entrega
 - `pnpm build` en presupuesto, `pnpm test` y `pnpm smoke` verdes, incluida la transición de salas y el envío al leaderboard.

@@ -128,7 +128,7 @@ export class Game {
       onState: state => this.onVersusState(state),
       onError: message => { this.deps.ui.setVersusStatus(message, 'bad'); this.deps.ui.toast(message, 'bad') },
     })
-    this.versusArena = new VersusArena({ scene: this.scene, physics: this.physics, player: this.player, fx: this.fx, client: this.versusClient })
+    this.versusArena = new VersusArena({ scene: this.scene, physics: this.physics, player: this.player, fx: this.fx, client: this.versusClient, assets: this.assets })
     // La cámara vive en la escena: su hijo (la espada en primera persona) solo se dibuja así.
     this.scene.add(this.player.camera)
     this.renderer.gl.toneMappingExposure = 1.18
