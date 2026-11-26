@@ -40,6 +40,7 @@ import type { BoardRow, HudState, RunSummary, UI } from '../ui/ui'
 import { VersusArena } from './versusArena'
 import { VersusClient, type VersusConnectionStatus } from './versusClient'
 import type { VersusRoom, VersusState } from './versusProtocol'
+import type { TechniqueId } from './versusTechniques'
 
 /**
  * El director de orquesta de CHIRUZ: bucle fijo, reglas puras, salas generadas, cámara en primera
@@ -310,6 +311,11 @@ export class Game {
       if (target) this.versusArena.effect(event.kind, new THREE.Vector3(target.x, target.y + 0.9, target.z))
       if (event.target === this.versusClient.seat) this.deps.ui.flash('damage')
       if (event.kind === 'hit' && event.source === this.versusClient.seat) this.deps.ui.hitMarker()
+    } else if (event?.kind === 'technique' && event.technique) {
+      const target = state.players.find(player => player.seat === (event.target ?? event.source))
+      const at = target ? new THREE.Vector3(target.x, target.y + 0.9, target.z) : this.player.position.clone().setY(this.player.feet + 0.9)
+      this.versusArena.techniqueEffect(event.technique as TechniqueId, at, event.target !== undefined)
+      if (event.target === this.versusClient.seat) this.deps.ui.flash('damage')
     } else if (event?.kind === 'pickup') this.deps.ui.flash('pickup')
     if (state.phase === 'match-over') {
       this.screen = 'versus-result'
@@ -365,6 +371,9 @@ export class Game {
       }
     }
     if (this.screen === 'versus') {
+      if (this.input.consume('technique1')) this.versusArena.castTechnique(0)
+      if (this.input.consume('technique2')) this.versusArena.castTechnique(1)
+      if (this.input.consume('technique3')) this.versusArena.castTechnique(2)
       const ev = this.versusArena.step(dt)
       this.deps.audio.unlock()
       if (ev.strike) this.deps.audio.play('swing')

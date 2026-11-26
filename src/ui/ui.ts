@@ -13,6 +13,7 @@
 import type { I18n } from '../engine/i18n'
 import type { Quality, SaveStore } from '../engine/save'
 import type { VersusHudState } from '../game/versusArena'
+import { techniqueDefinition } from '../game/versusTechniques'
 
 export type Screen = 'title' | 'playing' | 'paused' | 'won' | 'lost' | 'versus-lobby' | 'versus' | 'versus-result'
 export type PanelName = 'none' | 'settings' | 'board'
@@ -279,6 +280,21 @@ export class UI {
     this.set('versus-connection', s.connection)
     this.style('[data-versus-my-health-bar]', '--health', pct(s.myHealth / Math.max(1, s.myMaxHealth)))
     this.style('[data-versus-enemy-health-bar]', '--health', pct(s.enemyHealth / Math.max(1, s.enemyMaxHealth)))
+    this.set('versus-style', s.style ? this.t(s.style === 'limitless' ? 'versus.styleLimitless' : 'versus.styleShrine') : this.t('versus.roulettePending'))
+    for (const [i, slot] of this.qa<HTMLElement>('[data-versus-technique]').entries()) {
+      const ability = s.techniques[i]
+      const name = slot.querySelector<HTMLElement>('[data-versus-technique-name]')
+      const cooldown = slot.querySelector<HTMLElement>('[data-versus-technique-cooldown]')
+      const key = slot.querySelector<HTMLElement>('[data-versus-technique-key]')
+      if (!ability) { slot.hidden = true; continue }
+      const definition = techniqueDefinition(ability.id)
+      slot.hidden = false
+      if (name) name.textContent = this.t(`versus.technique.${ability.id}`)
+      if (cooldown) cooldown.textContent = ability.cooldownMs > 0 ? `${(ability.cooldownMs / 1000).toFixed(1)} s` : this.t(`versus.techniqueShort.${ability.id}`)
+      if (key) key.textContent = String(i + 1)
+      slot.classList.toggle('is-cooling', ability.cooldownMs > 0)
+      slot.style.setProperty('--technique-color', definition.color)
+    }
   }
 
   setVersusResult(result: 'win' | 'lose' | 'draw'): void {
@@ -950,7 +966,8 @@ export class UI {
   <div class="screen screen-hud versus-hud" data-screen="versus" data-hud aria-hidden="true">
     <div class="versus-top"><div><small data-i18n="versus.room"></small><b data-versus-room>—</b></div><div><small data-i18n="versus.round"></small><b data-versus-round>1</b></div><div><small data-i18n="versus.score"></small><b data-versus-score>0 — 0</b></div></div>
     <div class="versus-bars"><div><small data-i18n="versus.you"></small><b data-versus-my-health>100</b><i data-versus-my-health-bar></i></div><div><small data-i18n="versus.enemy"></small><b data-versus-enemy-health>100</b><i data-versus-enemy-health-bar></i></div></div>
-    <div class="versus-center"><div class="crosshair"><i class="ch-dot"></i></div><b data-versus-phase></b><small data-versus-weapon></small></div>
+    <div class="versus-center"><div class="crosshair"><i class="ch-dot"></i></div><b data-versus-phase></b><small data-versus-weapon></small><strong data-versus-style data-i18n="versus.roulettePending"></strong></div>
+    <div class="versus-techniques" aria-label="Técnicas"><div data-versus-technique><kbd data-versus-technique-key>1</kbd><b data-versus-technique-name>—</b><small data-versus-technique-cooldown>—</small></div><div data-versus-technique><kbd data-versus-technique-key>2</kbd><b data-versus-technique-name>—</b><small data-versus-technique-cooldown>—</small></div><div data-versus-technique><kbd data-versus-technique-key>3</kbd><b data-versus-technique-name>—</b><small data-versus-technique-cooldown>—</small></div></div>
     <div class="versus-connection" data-versus-connection></div>utton>
   </div>
 

@@ -1,8 +1,9 @@
 export const VERSUS_BUILD = 'chiruz-versus-v1'
+import type { TechniqueId, VersusStyle } from './versusTechniques'
 
 export type VersusPhase = 'waiting' | 'countdown' | 'live' | 'round-over' | 'match-over'
 export type VersusWeapon = 'espada' | 'hacha' | 'martillo'
-export type VersusActionKind = 'attack' | 'pickup' | 'dodge' | 'rematch'
+export type VersusActionKind = 'attack' | 'pickup' | 'dodge' | 'technique' | 'rematch'
 
 export type VersusPlayerSnapshot = {
   id: string
@@ -18,6 +19,9 @@ export type VersusPlayerSnapshot = {
   score: number
   action: 'idle' | 'attack' | 'hurt' | 'dodge' | 'victory'
   lastSeq: number
+  style: VersusStyle | null
+  techniques: TechniqueId[]
+  cooldowns: Partial<Record<TechniqueId, number>>
 }
 
 export type VersusWeaponSnapshot = {
@@ -31,12 +35,13 @@ export type VersusWeaponSnapshot = {
 
 export type VersusEvent = {
   id: number
-  kind: 'swing' | 'hit' | 'hurt' | 'pickup' | 'round' | 'match'
+  kind: 'swing' | 'hit' | 'hurt' | 'pickup' | 'technique' | 'round' | 'match'
   source?: 0 | 1
   target?: 0 | 1
   weapon?: VersusWeapon
   damage?: number
   winner?: 0 | 1 | null
+  technique?: TechniqueId
 }
 
 export type VersusState = {
@@ -50,6 +55,7 @@ export type VersusState = {
   wins: [number, number]
   players: VersusPlayerSnapshot[]
   weapons: VersusWeaponSnapshot[]
+  roulette: { status: 'spinning' | 'settled'; endsAt: number | null }
   event?: VersusEvent
   serverNow: number
 }
@@ -82,7 +88,7 @@ export type VersusClientMessage =
   | { type: 'room.join'; room: string }
   | { type: 'room.resume'; room: string; resumeToken: string }
   | { type: 'pose'; seq: number; x: number; y: number; z: number; yaw: number; sentAt: number }
-  | { type: 'action'; seq: number; kind: VersusActionKind; weaponId?: string; x?: number; z?: number; dx?: number; dz?: number }
+  | { type: 'action'; seq: number; kind: VersusActionKind; technique?: TechniqueId; weaponId?: string; x?: number; z?: number; dx?: number; dz?: number }
   | { type: 'ping'; sentAt: number }
   | { type: 'leave' }
 

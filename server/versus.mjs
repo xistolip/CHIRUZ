@@ -12,6 +12,19 @@ const WEAPON_RULES = {
   hacha: { damage: 50, reach: 2.75 },
   martillo: { damage: 65, reach: 2.25 },
 }
+const STYLE_TECHNIQUES = {
+  limitless: ['azul', 'rojo', 'purpura'],
+  shrine: ['desmantelar', 'hendidir', 'santuario'],
+}
+const TECHNIQUE_RULES = {
+  azul: { cooldown: 5200, range: 8, damage: 8 },
+  rojo: { cooldown: 6000, range: 4.8, damage: 12 },
+  purpura: { cooldown: 10500, range: 9, damage: 32 },
+  desmantelar: { cooldown: 4300, range: 7, damage: 18 },
+  hendidir: { cooldown: 5700, range: 2.9, damage: 28 },
+  santuario: { cooldown: 11200, range: 4.8, damage: 22 },
+}
+const TECHNIQUES = new Set(Object.keys(TECHNIQUE_RULES))
 const ORIGINS = new Set((process.env.ALLOWED_ORIGINS || 'http://localhost:3000,http://127.0.0.1:3000').split(',').map(value => value.trim()).filter(Boolean))
 
 export function installVersusServer(httpServer) {
@@ -149,8 +162,45 @@ export function installVersusServer(httpServer) {
     if (room.phase !== 'live' && message.kind !== 'rematch') return
     if (message.kind === 'attack') return attack(room, connection, seat, message)
     if (message.kind === 'pickup') return pickup(room, seat, message)
+    if (message.kind === 'technique') return technique(room, connection, seat, message)
     if (message.kind === 'dodge') { seat.action = 'dodge'; room.event = event(room, { kind: 'swing', source: connection.seat }); room.revision += 1; return }
     if (message.kind === 'rematch' && room.phase === 'match-over') return rematch(room)
+  }
+
+  function technique(room, connection, seat, message) {
+    const id = typeof message.technique === 'string' ? message.technique : ''
+    if (!TECHNIQUES.has(id) || !seat.techniques.includes(id)) return
+    const rule = TECHNIQUE_RULES[id]
+    const now = Date.now()
+    if ((seat.cooldowns[id] || 0) > now) return
+    seat.cooldowns[id] = now + rule.cooldown
+    seat.action = 'attack'
+    const other = room.seats[connection.seat === 0 ? 1 : 0]
+    const dx = Number.isFinite(message.dx) ? message.dx : 0
+    const dz = Number.isFinite(message.dz) ? message.dz : -1
+    const len = Math.hypot(dx, dz) || 1
+    const toX = other.x - seat.x
+    const toZ = other.z - seat.z
+    const distance = Math.hypot(toX, toZ)
+    const facing = (toX * (dx / len) + toZ * (dz / len)) / Math.max(distance, 0.001)
+    const hits = other.connection && other.alive && distance <= rule.range && (id === 'santuario' || facing >= 0.18)
+    if (hits) {
+      other.health = Math.max(0, other.health - rule.damage)
+      other.action = 'hurt'
+      if (id === 'azul') movePlayer(other, seat, 1.35)
+      if (id === 'rojo') movePlayer(other, seat, -1.55)
+      if (other.health <= 0) finishRound(room, connection.seat)
+    }
+    room.event = event(room, { kind: 'technique', source: connection.seat, target: hits ? other.seat : undefined, damage: hits ? rule.damage : undefined, technique: id })
+    room.revision += 1
+  }
+
+  function movePlayer(target, source, amount) {
+    const dx = target.x - source.x
+    const dz = target.z - source.z
+    const distance = Math.hypot(dx, dz) || 1
+    target.x = clamp(target.x + (dx / distance) * amount, -9.4, 9.4)
+    target.z = clamp(target.z + (dz / distance) * amount, -6.4, 6.4)
   }
 
   function attack(room, connection, seat, message) {
@@ -196,9 +246,11 @@ export function installVersusServer(httpServer) {
 
   function maybeStart(room) {
     if (room.phase !== 'waiting' || !room.seats.every(seat => !!seat.connection)) return
+    rollLoadouts(room)
     resetRound(room)
     room.phase = 'countdown'
     room.phaseEndsAt = Date.now() + 3200
+    room.roulette = { status: 'spinning', endsAt: Date.now() + 1500 }
     room.event = event(room, { kind: 'round', winner: null })
     room.revision += 1
   }
@@ -206,23 +258,39 @@ export function installVersusServer(httpServer) {
   function resetRound(room) {
     room.seats.forEach((seat, index) => {
       seat.x = index === 0 ? -6.4 : 6.4; seat.y = 0; seat.z = 0; seat.yaw = index === 0 ? -Math.PI / 2 : Math.PI / 2
-      seat.health = 100; seat.weapon = null; seat.alive = true; seat.action = 'idle'; seat.lastActionSeq = 0
+      seat.health = 100; seat.weapon = null; seat.alive = true; seat.action = 'idle'; seat.lastActionSeq = 0; seat.cooldowns = {}
     })
     room.weapons = makeWeapons()
+  }
+
+  function rollLoadouts(room) {
+    room.seats.forEach(seat => {
+      const style = Math.random() < 0.5 ? 'limitless' : 'shrine'
+      seat.style = style
+      seat.techniques = [...STYLE_TECHNIQUES[style]]
+    })
   }
 
   function rematch(room) {
     room.wins = [0, 0]
     room.round = 1
+    rollLoadouts(room)
     room.phase = 'countdown'
     room.phaseEndsAt = Date.now() + 3200
+    room.roulette = { status: 'spinning', endsAt: Date.now() + 1500 }
     resetRound(room)
     room.event = event(room, { kind: 'round', winner: null })
     room.revision += 1
   }
 
   function tickRoom(room, now) {
-    if (room.phase === 'countdown' && room.phaseEndsAt && now >= room.phaseEndsAt) { room.phase = 'live'; room.phaseEndsAt = null; room.revision += 1 }
+    if (room.phase === 'countdown' && room.roulette.status === 'spinning' && room.roulette.endsAt && now >= room.roulette.endsAt) { room.roulette.status = 'settled'; room.roulette.endsAt = null; room.revision += 1 }
+    if (room.phase === 'countdown' && room.phaseEndsAt && now >= room.phaseEndsAt) {
+      room.phase = 'live'
+      room.phaseEndsAt = null
+      for (const seat of room.seats) if (seat.connection) seat.lastPoseAt = now
+      room.revision += 1
+    }
     else if (room.phase === 'round-over' && room.phaseEndsAt && now >= room.phaseEndsAt) {
       if (room.wins[0] >= ROUND_WINS || room.wins[1] >= ROUND_WINS) { room.phase = 'match-over'; room.phaseEndsAt = null; room.event = event(room, { kind: 'match', winner: room.wins[0] > room.wins[1] ? 0 : 1 }); room.revision += 1 }
       else { room.round += 1; resetRound(room); room.phase = 'countdown'; room.phaseEndsAt = now + 2800; room.event = event(room, { kind: 'round', winner: null }); room.revision += 1 }
@@ -240,10 +308,10 @@ export function installVersusServer(httpServer) {
   }
 
   function snapshot(room) {
-    return { type: 'state', build: VERSUS_BUILD, room: room.code, revision: room.revision, phase: room.phase, phaseEndsAt: room.phaseEndsAt, round: room.round, wins: room.wins, players: room.seats.map(publicSeat), weapons: room.weapons, event: room.event, serverNow: Date.now() }
+    return { type: 'state', build: VERSUS_BUILD, room: room.code, revision: room.revision, phase: room.phase, phaseEndsAt: room.phaseEndsAt, round: room.round, wins: room.wins, players: room.seats.map(publicSeat), weapons: room.weapons, roulette: room.roulette, event: room.event, serverNow: Date.now() }
   }
 
-  function publicSeat(seat) { return { id: seat.id, seat: seat.seat, x: seat.x, y: seat.y, z: seat.z, yaw: seat.yaw, health: seat.health, maxHealth: 100, weapon: seat.weapon, alive: seat.alive, score: seat.score, action: seat.action, lastSeq: seat.lastSeq } }
+  function publicSeat(seat) { const now = Date.now(); return { id: seat.id, seat: seat.seat, x: seat.x, y: seat.y, z: seat.z, yaw: seat.yaw, health: seat.health, maxHealth: 100, weapon: seat.weapon, alive: seat.alive, score: seat.score, action: seat.action, lastSeq: seat.lastSeq, style: seat.style, techniques: seat.techniques, cooldowns: Object.fromEntries(Object.entries(seat.cooldowns).map(([id, until]) => [id, Math.max(0, until - now)])) } }
   function member(connection) { const room = roomOf(connection); return room && connection.seat !== null ? room.seats[connection.seat] : null }
   function roomOf(connection) { return connection.room }
   function leave(connection) { if (!connection.room) return; detach(connection); connection.socket.close(1000, 'leave') }
@@ -265,8 +333,8 @@ export function installVersusServer(httpServer) {
   function fail(connection, code, message) { send(connection, { type: 'error', code, message }) }
   function close(connection, code, reason) { try { connection.socket.close(code, reason) } catch {} }
   function event(room, value) { return { id: ++room.eventId, ...value } }
-  function makeRoom(code) { return { code, seats: [makeSeat(0), makeSeat(1)], phase: 'waiting', phaseEndsAt: null, round: 1, wins: [0, 0], weapons: makeWeapons(), revision: 0, lastBroadcast: -1, eventId: 0, lastActiveAt: Date.now(), event: undefined } }
-  function makeSeat(seat) { return { id: randomBytes(6).toString('hex'), seat, connection: null, resumeToken: randomBytes(24).toString('base64url'), disconnectedAt: 0, lastPoseAt: 0, x: seat === 0 ? -6.4 : 6.4, y: 0, z: 0, yaw: seat === 0 ? -Math.PI / 2 : Math.PI / 2, health: 100, weapon: null, alive: true, action: 'idle', lastSeq: 0, lastActionSeq: 0, score: 0 } }
+  function makeRoom(code) { return { code, seats: [makeSeat(0), makeSeat(1)], phase: 'waiting', phaseEndsAt: null, round: 1, wins: [0, 0], weapons: makeWeapons(), roulette: { status: 'settled', endsAt: null }, revision: 0, lastBroadcast: -1, eventId: 0, lastActiveAt: Date.now(), event: undefined } }
+  function makeSeat(seat) { return { id: randomBytes(6).toString('hex'), seat, connection: null, resumeToken: randomBytes(24).toString('base64url'), disconnectedAt: 0, lastPoseAt: 0, x: seat === 0 ? -6.4 : 6.4, y: 0, z: 0, yaw: seat === 0 ? -Math.PI / 2 : Math.PI / 2, health: 100, weapon: null, alive: true, action: 'idle', lastSeq: 0, lastActionSeq: 0, score: 0, style: null, techniques: [], cooldowns: {} } }
   function makeWeapons() { return [{ id: 'arma-hacha', kind: 'hacha', x: 0, y: 0.58, z: -3.1, active: true }, { id: 'arma-martillo', kind: 'martillo', x: 0, y: 0.58, z: 3.1, active: true }, { id: 'arma-espada', kind: 'espada', x: 0, y: 0.58, z: 0, active: true }] }
   function randomCode() { return randomBytes(4).toString('hex').slice(0, 6).toUpperCase() }
   function clamp(value, min, max) { return Math.max(min, Math.min(max, value)) }

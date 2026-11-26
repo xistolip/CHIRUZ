@@ -7,6 +7,7 @@ import type { Particles } from './fx'
 import type { Player, PlayerEvents } from './player'
 import type { VersusClient } from './versusClient'
 import type { VersusPhase, VersusState, VersusWeapon, VersusWeaponSnapshot } from './versusProtocol'
+import { techniqueDefinition, type TechniqueId, type VersusStyle } from './versusTechniques'
 import { MODEL_URLS } from './assetUrls'
 
 export type VersusHudState = {
@@ -23,6 +24,8 @@ export type VersusHudState = {
   myWins: number
   enemyWins: number
   objective: string
+  style: VersusStyle | null
+  techniques: Array<{ id: TechniqueId; cooldownMs: number }>
 }
 
 const SPAWNS = [new THREE.Vector3(-6.4, 0, 0), new THREE.Vector3(6.4, 0, 0)]
@@ -31,6 +34,7 @@ const ARENA_DEPTH = 16
 const REMOTE_HEIGHT = 1.78
 
 type RemoteClip = 'idle' | 'walk' | 'run' | 'slash' | 'hurt'
+type TechniqueFx = { group: THREE.Group; life: number; duration: number }
 
 /**
  * Arena exterior del Versus. El servidor conserva el rectángulo de 20x14; la escena añade
@@ -64,6 +68,7 @@ export class VersusArena {
   private poseTimer = 0
   private pulse = 0
   private sun?: THREE.DirectionalLight
+  private readonly techniqueFx: TechniqueFx[] = []
 
   constructor(private readonly deps: { scene: THREE.Scene; physics: Physics; player: Player; fx: Particles; client: VersusClient; assets: Assets }) {
     deps.scene.add(this.group)
@@ -157,6 +162,7 @@ export class VersusArena {
       node.rotation.y += frameSeconds * 0.8
       node.position.y += Math.sin(this.pulse * 2.6 + node.position.x) * frameSeconds * 0.04
     }
+    this.updateTechniqueFx(frameSeconds)
     if (this.sun) this.sun.position.x = Math.sin(this.pulse * 0.025) * 16 + 7
   }
 
@@ -179,6 +185,8 @@ export class VersusArena {
       myWins: state?.wins[this.seat] ?? 0,
       enemyWins: state?.wins[this.seat === 0 ? 1 : 0] ?? 0,
       objective: phase === 'waiting' ? 'Comparte el código de sala y espera a otro luchador' : phase === 'countdown' ? 'Prepárate para el combate' : phase === 'live' ? 'Derrota al rival' : phase === 'match-over' ? 'El duelo ha terminado' : 'Nueva ronda en breve',
+      style: mine?.style ?? null,
+      techniques: (mine?.techniques ?? []).map(id => ({ id, cooldownMs: mine?.cooldowns[id] ?? 0 })),
     }
   }
 
@@ -189,9 +197,30 @@ export class VersusArena {
     if (weapon) this.deps.client.sendAction({ kind: 'pickup', weaponId: weapon.id })
   }
 
+  castTechnique(index: number): void {
+    const mine = this.state?.players.find(player => player.seat === this.seat)
+    const id = mine?.techniques[index]
+    if (!id || (mine.cooldowns[id] ?? 0) > 0) return
+    this.deps.client.sendAction({ kind: 'technique', technique: id, dx: this.deps.player.forward.x, dz: this.deps.player.forward.z })
+  }
+
   effect(kind: 'hit' | 'hurt' | 'pickup', at: THREE.Vector3): void {
     const color = kind === 'pickup' ? '#ffd27a' : '#d44755'
     this.deps.fx.emit({ at, count: kind === 'hit' ? 18 : 12, color, speed: kind === 'hit' ? 2.8 : 1.8, spread: 0.85, life: 0.65, gravity: -2.4, size: 0.14 })
+  }
+
+  techniqueEffect(id: TechniqueId, at: THREE.Vector3, hit = false): void {
+    const definition = techniqueDefinition(id)
+    this.deps.fx.emit({ at, count: id === 'purpura' || id === 'santuario' ? 34 : 22, color: definition.color, speed: id === 'azul' ? 2.2 : 3.2, spread: id === 'santuario' ? 1 : 0.7, life: 0.8, gravity: -1.2, size: id === 'purpura' ? 0.22 : 0.14 })
+    const group = new THREE.Group()
+    const geometry = id === 'santuario' ? new THREE.RingGeometry(1.8, 1.95, 32) : new THREE.SphereGeometry(id === 'purpura' ? 0.34 : 0.18, 12, 8)
+    const material = new THREE.MeshBasicMaterial({ color: definition.color, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+    const mesh = new THREE.Mesh(geometry, material)
+    if (id === 'santuario') mesh.rotation.x = -Math.PI / 2
+    group.add(mesh)
+    group.position.copy(at).setY(id === 'santuario' ? 0.04 : at.y)
+    this.group.add(group)
+    this.techniqueFx.push({ group, life: 0, duration: hit ? 0.72 : 0.5 })
   }
 
   clear(): void {
@@ -200,6 +229,8 @@ export class VersusArena {
     for (const collider of this.colliders) this.deps.physics.world.removeCollider(collider, true)
     this.colliders.length = 0
     this.weaponNodes.clear()
+    for (const fx of this.techniqueFx) this.disposeTechniqueFx(fx)
+    this.techniqueFx.length = 0
     this.disposeArenaVisuals()
     this.built = false
     this.state = undefined
@@ -430,6 +461,29 @@ export class VersusArena {
   private remoteYaw(): number {
     const other = this.state?.players.find(p => p.seat !== this.seat)
     return other?.yaw ?? 0
+  }
+
+  private updateTechniqueFx(dt: number): void {
+    for (let i = this.techniqueFx.length - 1; i >= 0; i -= 1) {
+      const fx = this.techniqueFx[i]
+      fx.life += dt
+      const t = Math.min(1, fx.life / fx.duration)
+      fx.group.scale.setScalar(0.55 + t * 2.4)
+      const material = (fx.group.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial
+      material.opacity = (1 - t) * 0.78
+      if (fx.life >= fx.duration) {
+        this.disposeTechniqueFx(fx)
+        this.techniqueFx.splice(i, 1)
+      }
+    }
+  }
+
+  private disposeTechniqueFx(fx: TechniqueFx): void {
+    this.group.remove(fx.group)
+    fx.group.traverse(obj => {
+      const mesh = obj as THREE.Mesh
+      if (mesh.isMesh) { mesh.geometry.dispose(); (mesh.material as THREE.Material).dispose() }
+    })
   }
 
   private mesh<T extends THREE.Mesh>(geometry: T['geometry'], material: THREE.Material): T {

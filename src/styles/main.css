@@ -1114,6 +1114,13 @@ html.no-motion .ch-hit.is-on { animation: none; opacity: 0.9; }
 .versus-bars i { grid-column: 1 / -1; display: block; height: .55rem; background: linear-gradient(90deg, var(--blood) var(--health), #392832 var(--health)); }
 .versus-center { position: absolute; inset: 43% 0 auto; display: grid; justify-items: center; gap: .5rem; text-shadow: 0 2px 8px #000; }
 .versus-center b { color: var(--gold); font-size: clamp(1rem, 2vw, 1.5rem); }
+.versus-center strong { color: #d8ccff; font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; }
+.versus-techniques { position: absolute; right: 1.5rem; bottom: 4.4rem; display: flex; gap: .45rem; pointer-events: none; }
+.versus-techniques > div { display: grid; grid-template-columns: auto 1fr; gap: .1rem .45rem; min-width: 6.3rem; padding: .45rem .55rem; color: var(--bone); background: rgba(10, 13, 20, .82); border: 1px solid color-mix(in srgb, var(--technique-color, #c788ff) 65%, transparent); box-shadow: 0 0 16px color-mix(in srgb, var(--technique-color, #c788ff) 18%, transparent); }
+.versus-techniques kbd { grid-row: 1 / span 2; align-self: center; padding: .15rem .35rem; color: #17131c; background: var(--technique-color, #c788ff); font-weight: 800; }
+.versus-techniques b { font-size: .75rem; }
+.versus-techniques small { color: var(--text-dim); font-size: .64rem; }
+.versus-techniques .is-cooling { opacity: .55; filter: saturate(.55); }
 .versus-connection { position: absolute; right: 1.5rem; bottom: 1.2rem; color: var(--text-dim); font-size: .75rem; }
 .versus-final-score { display: block; margin: 1.4rem 0; color: var(--gold); font-size: 2rem; text-align: center; }
-@media (max-width: 640px) { .versus-top { inset: .7rem; gap: .35rem; } .versus-top > div { min-width: 0; padding: .45rem; font-size: .68rem; } .versus-bars { width: 92vw; bottom: 1.2rem; } }
+@media (max-width: 640px) { .versus-top { inset: .7rem; gap: .35rem; } .versus-top > div { min-width: 0; padding: .45rem; font-size: .68rem; } .versus-bars { width: 92vw; bottom: 1.2rem; } .versus-techniques { right: .7rem; bottom: 5.8rem; gap: .25rem; } .versus-techniques > div { min-width: 0; padding: .35rem; } .versus-techniques b { font-size: .65rem; } }

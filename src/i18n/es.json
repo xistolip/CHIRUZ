@@ -134,5 +134,20 @@
   "versus.resultTitle": "Resultado del duelo",
   "versus.win": "¡Victoria!",
   "versus.lose": "Derrota",
-  "versus.draw": "Empate"
+  "versus.draw": "Empate",
+  "versus.roulettePending": "Ruleta pendiente",
+  "versus.styleLimitless": "El Más Fuerte",
+  "versus.styleShrine": "Rey de Maldiciones",
+  "versus.technique.azul": "Azul",
+  "versus.technique.rojo": "Rojo",
+  "versus.technique.purpura": "Púrpura",
+  "versus.technique.desmantelar": "Desmantelar",
+  "versus.technique.hendidir": "Hendir",
+  "versus.technique.santuario": "Santuario",
+  "versus.techniqueShort.azul": "Atracción",
+  "versus.techniqueShort.rojo": "Repulsión",
+  "versus.techniqueShort.purpura": "Colisión",
+  "versus.techniqueShort.desmantelar": "Corte lejano",
+  "versus.techniqueShort.hendidir": "Corte adaptativo",
+  "versus.techniqueShort.santuario": "Zona de cortes"
 }
