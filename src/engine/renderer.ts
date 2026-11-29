@@ -16,7 +16,9 @@ export const QUALITY_PRESETS: Record<Quality, Preset> = {
 export function suggestQuality(): Quality {
   const coarse = matchMedia('(pointer: coarse)').matches
   const cores = navigator.hardwareConcurrency ?? 4
+  const desktop = navigator.userAgent.includes('Electron')
   if (coarse || cores <= 6) return 'low'
+  if (desktop && cores >= 8) return 'high'
   if (cores <= 10) return 'medium'
   return 'high'
 }
@@ -35,6 +37,7 @@ export class Renderer {
   private performanceSamples = 0
   private effectsSuppressed = false
   private readonly mobile = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+  private readonly desktop = typeof navigator !== 'undefined' && navigator.userAgent.includes('Electron')
   private scene?: THREE.Scene
   private camera?: THREE.PerspectiveCamera
   private composerPromise?: Promise<void>
@@ -60,7 +63,9 @@ export class Renderer {
     // En móviles limitamos píxeles, no geometría: el detalle de los modelos se conserva
     // mientras la GPU tiene margen para sostener 60 Hz y caer de forma limpia hacia 30 Hz.
     const mobileMax = quality === 'high' ? 1.05 : quality === 'medium' ? 0.98 : 0.86
-    const pixelMax = this.mobile ? Math.min(this.preset.pixelRatio, mobileMax) : this.preset.pixelRatio
+    const desktopMax = quality === 'high' ? 1.25 : quality === 'medium' ? 1.1 : 0.95
+    const platformMax = this.mobile ? mobileMax : this.desktop ? desktopMax : this.preset.pixelRatio
+    const pixelMax = Math.min(this.preset.pixelRatio, platformMax)
     this.adaptiveRatio = Math.min(window.devicePixelRatio || 1, pixelMax)
     this.frameEma = 1 / 60
     this.performanceSamples = 0
@@ -138,7 +143,9 @@ export class Renderer {
     this.performanceSamples += 1
     if (this.performanceSamples < 8) return
     const mobileMax = this.preset === QUALITY_PRESETS.high ? 1.05 : this.preset === QUALITY_PRESETS.medium ? 0.98 : 0.86
-    const deviceMax = Math.min(window.devicePixelRatio || 1, this.preset.pixelRatio, this.mobile ? mobileMax : Infinity)
+    const desktopMax = this.preset === QUALITY_PRESETS.high ? 1.25 : this.preset === QUALITY_PRESETS.medium ? 1.1 : 0.95
+    const platformMax = this.mobile ? mobileMax : this.desktop ? desktopMax : Infinity
+    const deviceMax = Math.min(window.devicePixelRatio || 1, this.preset.pixelRatio, platformMax)
     const minRatio = this.preset === QUALITY_PRESETS.low ? (this.mobile ? 0.5 : 0.55) : this.preset === QUALITY_PRESETS.medium ? (this.mobile ? 0.58 : 0.65) : (this.mobile ? 0.64 : 0.72)
     let next = this.adaptiveRatio
     if (this.frameEma > 1 / 20) next = Math.max(minRatio, this.adaptiveRatio - 0.1)

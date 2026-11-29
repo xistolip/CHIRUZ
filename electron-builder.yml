@@ -1,0 +1,29 @@
+appId: com.chiruz.game
+directories:
+  output: desktop-dist
+  buildResources: desktop
+files:
+  - desktop/**
+  - dist/**
+  - package.json
+asar: true
+compression: maximum
+npmRebuild: false
+artifactName: CHIRUZ-${version}-${os}-${arch}.${ext}
+win:
+  target:
+    - nsis
+    - portable
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+linux:
+  target:
+    - AppImage
+    - tar.gz
+  category: Game
+mac:
+  target:
+    - dmg
