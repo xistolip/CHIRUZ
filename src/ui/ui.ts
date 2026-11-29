@@ -24,6 +24,8 @@ export type BoardStatus = 'idle' | 'loading' | 'error' | 'ok'
 export type HudState = {
   health: number
   maxHealth: number
+  stamina?: number
+  maxStamina?: number
   fragments: number
   fragmentsNeeded: number
   crystals: number
@@ -241,6 +243,10 @@ export class UI {
     const ratio = clamp(s.health / Math.max(1, s.maxHealth), 0, 1)
     this.set('hud-health', String(Math.max(0, Math.round(s.health))))
     this.style('[data-hud-health-ratio]', '--health', pct(ratio))
+    if (s.stamina !== undefined && s.maxStamina !== undefined) {
+      this.style('[data-hud-stamina-ratio]', '--stamina', pct(s.stamina / Math.max(1, s.maxStamina)))
+      this.set('hud-stamina', String(Math.max(0, Math.round(s.stamina))))
+    }
     this.toggle('[data-hud-health]', 'is-low', s.health > 0 && ratio <= 0.3)
     this.toggle('[data-hud]', 'is-hurt', s.health <= 0)
 
@@ -294,6 +300,8 @@ export class UI {
     this.set('versus-score', `${s.myWins} — ${s.enemyWins}`)
     this.set('versus-weapon', s.myWeapon ?? 'sin arma')
     this.set('versus-connection', s.connection)
+    this.set('versus-stamina', `${Math.max(0, Math.round(s.stamina))}`)
+    this.style('[data-versus-stamina-bar]', '--stamina', pct(s.stamina / Math.max(1, s.maxStamina)))
     this.style('[data-versus-my-health-bar]', '--health', pct(s.myHealth / Math.max(1, s.myMaxHealth)))
     this.style('[data-versus-enemy-health-bar]', '--health', pct(s.enemyHealth / Math.max(1, s.enemyMaxHealth)))
     this.set('versus-style', s.style ? this.t(s.style === 'limitless' ? 'versus.styleLimitless' : 'versus.styleShrine') : this.t('versus.roulettePending'))
@@ -970,6 +978,8 @@ export class UI {
       <div class="plate plate-health">
         <div class="health-top"><i class="stat-icon" aria-hidden="true">${ICON.heart}</i><small class="plate-label" data-i18n="hud.health"></small><b class="health-num" data-hud-health>100</b></div>
         <div class="health-track"><i class="health-fill" data-hud-health-ratio></i><i class="health-crack a" aria-hidden="true"></i><i class="health-crack b" aria-hidden="true"></i><i class="health-crack c" aria-hidden="true"></i></div>
+        <div class="stamina-top"><small class="plate-label" data-i18n="hud.stamina"></small><b data-hud-stamina>100</b></div>
+        <div class="stamina-track"><i class="stamina-fill" data-hud-stamina-ratio></i></div>
       </div>
       <div class="plate plate-fragment">
         <small class="plate-label" data-i18n="hud.fragments"></small>
@@ -1011,6 +1021,7 @@ export class UI {
   <div class="screen screen-hud versus-hud" data-screen="versus" data-hud aria-hidden="true">
     <div class="versus-top"><div><small data-i18n="versus.room"></small><b data-versus-room>—</b></div><div><small data-i18n="versus.round"></small><b data-versus-round>1</b></div><div><small data-i18n="versus.score"></small><b data-versus-score>0 — 0</b></div></div>
     <div class="versus-bars"><div><small data-i18n="versus.you"></small><b data-versus-my-health>100</b><i data-versus-my-health-bar></i></div><div><small data-i18n="versus.enemy"></small><b data-versus-enemy-health>100</b><i data-versus-enemy-health-bar></i></div></div>
+    <div class="versus-stamina"><small data-i18n="hud.stamina"></small><b data-versus-stamina>100</b><i data-versus-stamina-bar></i></div>
     <div class="versus-center"><div class="crosshair"><i class="ch-dot"></i></div><b data-versus-phase></b><small data-versus-weapon></small><strong data-versus-style data-i18n="versus.roulettePending"></strong></div>
     <div class="versus-techniques" aria-label="Técnicas"><div data-versus-technique><kbd data-versus-technique-key>1</kbd><b data-versus-technique-name>—</b><small data-versus-technique-cooldown>—</small></div><div data-versus-technique><kbd data-versus-technique-key>2</kbd><b data-versus-technique-name>—</b><small data-versus-technique-cooldown>—</small></div><div data-versus-technique><kbd data-versus-technique-key>3</kbd><b data-versus-technique-name>—</b><small data-versus-technique-cooldown>—</small></div></div>
     <div class="versus-connection" data-versus-connection></div>utton>

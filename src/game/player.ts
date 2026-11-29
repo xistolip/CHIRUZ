@@ -61,6 +61,7 @@ export class Player {
   private jumping = false
   private dashTime = 0
   private dashCooldown = 0
+  private staminaValue = CONFIG.player.staminaMax
   private dashDir = new THREE.Vector3(0, 0, -1)
   private phaseTime = 0
   private attackCooldown = 0
@@ -182,6 +183,14 @@ export class Player {
     return this.dashTime > 0
   }
 
+  get stamina(): number {
+    return this.staminaValue
+  }
+
+  get maxStamina(): number {
+    return CONFIG.player.staminaMax
+  }
+
   spawn(at: THREE.Vector3, yaw = 0): void {
     const y = at.y + CONFIG.player.halfHeight + CONFIG.player.radius + 0.08
     const to = { x: at.x, y, z: at.z }
@@ -197,6 +206,7 @@ export class Player {
     this.strikeSent = false
     this.dashTime = 0
     this.dashCooldown = 0
+    this.staminaValue = CONFIG.player.staminaMax
     this.jumpBuffer = 0
     this.coyote = 0
     this.grounded = true
@@ -262,7 +272,15 @@ export class Player {
     if (wishLen > 0.01) wish.normalize()
 
     const slowed = this.phase === 'active' || this.phase === 'windup' ? 0.45 : 1
-    const targetSpeed = (input.held('sprint') ? P.sprintSpeed : P.walkSpeed) * wishLen * slowed
+    const sprinting = input.held('sprint') && wishLen > 0.01 && this.staminaValue > 0
+    const targetSpeed = (sprinting ? P.sprintSpeed : P.walkSpeed) * wishLen * slowed
+    if (this.dashTime <= 0) {
+      this.staminaValue = THREE.MathUtils.clamp(
+        this.staminaValue + (sprinting ? -P.staminaSprintDrain : P.staminaRegen) * dt,
+        0,
+        P.staminaMax,
+      )
+    }
     const target = wish.multiplyScalar(targetSpeed)
     const control = this.grounded ? 1 : P.airControl
     const blend = 1 - Math.exp(-(P.acceleration / 8) * control * dt)
@@ -288,10 +306,11 @@ export class Player {
 
     // --- Esquiva ----------------------------------------------------------------------------
     this.dashCooldown = Math.max(0, this.dashCooldown - dt)
-    if (input.consume('dash') && this.dashCooldown <= 0 && !out.jumped) {
+    if (input.consume('dash') && this.dashCooldown <= 0 && !out.jumped && this.staminaValue >= P.staminaDashCost) {
       this.dashDir.copy(wishLen > 0.05 ? wish.clone().normalize() : this.forward.clone().setY(0).normalize())
       this.dashTime = P.dashTime
       this.dashCooldown = P.dashCooldown
+      this.staminaValue -= P.staminaDashCost
       this.velocity.y = Math.max(this.velocity.y, 0.5)
       out.dashed = true
     }

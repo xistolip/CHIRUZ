@@ -675,6 +675,8 @@ export class Game {
     const state: HudState = {
       health: Math.round(this.run.health),
       maxHealth: this.run.maxHealth,
+      stamina: this.player.stamina,
+      maxStamina: this.player.maxStamina,
       fragments: this.run.fragments,
       fragmentsNeeded: this.run.fragmentsNeeded,
       crystals: this.run.crystalsIn,

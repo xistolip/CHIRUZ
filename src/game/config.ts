@@ -38,6 +38,11 @@ export const DEFAULT_CONFIG = {
     dashSpeed: 9.5,
     dashTime: 0.24,
     dashCooldown: 0.75,
+    /** Recurso compartido por sprint y esquiva; evita encadenar dashes sin límite. */
+    staminaMax: 100,
+    staminaDashCost: 34,
+    staminaSprintDrain: 20,
+    staminaRegen: 28,
     /** Alcance y radio del golpe de espada. */
     attackReach: 2.25,
     attackRadius: 0.95,

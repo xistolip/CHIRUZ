@@ -17,6 +17,8 @@ export type VersusHudState = {
   connection: string
   myHealth: number
   myMaxHealth: number
+  stamina: number
+  maxStamina: number
   enemyHealth: number
   enemyMaxHealth: number
   myWeapon: VersusWeapon | null
@@ -178,6 +180,8 @@ export class VersusArena {
       connection,
       myHealth: mine?.health ?? 100,
       myMaxHealth: mine?.maxHealth ?? 100,
+      stamina: this.deps.player.stamina,
+      maxStamina: this.deps.player.maxStamina,
       enemyHealth: other?.health ?? 100,
       enemyMaxHealth: other?.maxHealth ?? 100,
       myWeapon: mine?.weapon ?? null,

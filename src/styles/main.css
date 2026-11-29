@@ -907,6 +907,10 @@ kbd { font: inherit; }
 .stat-icon svg { width: 100%; height: 100%; }
 .health-track { position: relative; width: 214px; height: 15px; margin-top: 6px; background: linear-gradient(180deg, #07060b, #1a1723); box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.85), 0 1px 0 rgba(255, 255, 255, 0.05); }
 .health-fill { --health: 100%; display: block; height: 100%; width: var(--health); background: linear-gradient(90deg, #7a3a1e 0%, var(--amber-2) 38%, var(--amber) 78%, #ffe6b8 100%); box-shadow: 0 0 12px rgba(255, 140, 42, 0.45); transition: width 0.22s ease; }
+.stamina-top { display: flex; align-items: baseline; justify-content: space-between; margin-top: 7px; color: var(--rune); }
+.stamina-top b { font-family: var(--font-display); font-size: 12px; font-variant-numeric: tabular-nums; }
+.stamina-track { position: relative; width: 214px; height: 5px; margin-top: 3px; background: rgba(7, 6, 11, 0.8); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.8); }
+.stamina-fill { --stamina: 100%; display: block; height: 100%; width: var(--stamina); background: linear-gradient(90deg, #1f6f77, var(--rune)); box-shadow: 0 0 8px rgba(126, 249, 255, 0.4); transition: width 0.18s linear; }
 /* Grietas del hierro: por encima del ámbar, partiendo la barra */
 .health-crack { position: absolute; top: 0; width: 3px; height: 100%; background: linear-gradient(180deg, rgba(0, 0, 0, 0.85), rgba(0, 0, 0, 0.4)); }
 .health-crack.a { left: 33%; clip-path: polygon(0 0, 100% 12%, 40% 55%, 100% 100%, 0 100%); }
@@ -1096,6 +1100,7 @@ html.is-touch .plate-fragment, html.is-touch .plate-enemy { opacity: 0.9; }
   .clock { font-size: 22px; }
   .objective { font-size: 12px; padding: 6px 12px; max-width: 40vw; }
   .health-track { width: 160px; }
+  .stamina-track { width: 160px; }
   .hud-right .stat small { display: none; }
   .modal { padding: 20px 18px; gap: 12px; }
   .sum-time { font-size: 32px; }
@@ -1134,6 +1139,8 @@ html.no-motion .ch-hit.is-on { animation: none; opacity: 0.9; }
 .versus-bars { position: absolute; left: 50%; bottom: 2.3rem; transform: translateX(-50%); display: flex; gap: 1rem; width: min(44rem, 86vw); }
 .versus-bars > div { flex: 1; display: grid; grid-template-columns: 1fr auto; gap: .35rem; padding: .65rem .8rem; background: rgba(10, 13, 20, .8); }
 .versus-bars i { grid-column: 1 / -1; display: block; height: .55rem; background: linear-gradient(90deg, var(--blood) var(--health), #392832 var(--health)); }
+.versus-stamina { position: absolute; left: 50%; bottom: 1.25rem; transform: translateX(-50%); display: grid; grid-template-columns: 1fr auto; gap: .25rem .5rem; width: min(16rem, 45vw); padding: .3rem .55rem; background: rgba(10, 13, 20, .62); color: var(--rune); font-size: .68rem; letter-spacing: .1em; text-transform: uppercase; }
+.versus-stamina i { grid-column: 1 / -1; display: block; height: .22rem; background: linear-gradient(90deg, var(--rune-2) var(--stamina), rgba(38, 55, 68, .8) var(--stamina)); }
 .versus-center { position: absolute; inset: 43% 0 auto; display: grid; justify-items: center; gap: .5rem; text-shadow: 0 2px 8px #000; }
 .versus-center b { color: var(--gold); font-size: clamp(1rem, 2vw, 1.5rem); }
 .versus-center strong { color: #d8ccff; font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; }
@@ -1145,4 +1152,4 @@ html.no-motion .ch-hit.is-on { animation: none; opacity: 0.9; }
 .versus-techniques .is-cooling { opacity: .55; filter: saturate(.55); }
 .versus-connection { position: absolute; right: 1.5rem; bottom: 1.2rem; color: var(--text-dim); font-size: .75rem; }
 .versus-final-score { display: block; margin: 1.4rem 0; color: var(--gold); font-size: 2rem; text-align: center; }
-@media (max-width: 640px) { .versus-top { inset: .7rem; gap: .35rem; } .versus-top > div { min-width: 0; padding: .45rem; font-size: .68rem; } .versus-bars { width: 92vw; bottom: 1.2rem; } .versus-techniques { right: .7rem; bottom: 5.8rem; gap: .25rem; } .versus-techniques > div { min-width: 0; padding: .35rem; } .versus-techniques b { font-size: .65rem; } }
+@media (max-width: 640px) { .versus-top { inset: .7rem; gap: .35rem; } .versus-top > div { min-width: 0; padding: .45rem; font-size: .68rem; } .versus-bars { width: 92vw; bottom: 3.4rem; } .versus-stamina { bottom: 1rem; width: min(16rem, 58vw); } .versus-techniques { right: .7rem; bottom: 5.8rem; gap: .25rem; } .versus-techniques > div { min-width: 0; padding: .35rem; } .versus-techniques b { font-size: .65rem; } }

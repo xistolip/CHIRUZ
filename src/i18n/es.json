@@ -25,6 +25,7 @@
   "hud.room": "Sala",
   "hud.level": "Nivel",
   "hud.health": "Vida",
+  "hud.stamina": "Energía",
   "hud.fragments": "Fragmentos",
   "hud.coins": "Monedas",
   "hud.kills": "Derrotados",
