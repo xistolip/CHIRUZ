@@ -17,8 +17,18 @@ import { formatClock } from './game/rules'
 /** Tablero de escapadas: la puntuación son los milisegundos del tiempo total (menor = mejor). */
 const BOARD_ID = 'escape-time-v1'
 const RULES_VERSION = 'v1'
-const APP_VERSION = '0.2.1'
+const APP_VERSION = '0.2.2'
 const UPDATE_MANIFEST = '/update.json'
+
+function compareVersions(left: string, right: string): number {
+  const parse = (value: string): number[] => value.replace(/^v/iu, '').split('.').map(part => Number.parseInt(part, 10) || 0)
+  const a = parse(left)
+  const b = parse(right)
+  for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0) ? 1 : -1
+  }
+  return 0
+}
 
 const root = (): HTMLElement => document.getElementById('ui') ?? document.body
 
@@ -147,9 +157,8 @@ async function boot(): Promise<void> {
         if (!response.ok) throw new Error('manifest')
         const manifest = await response.json() as { latestVersion?: string; downloadUrl?: string }
         const latest = manifest.latestVersion ?? APP_VERSION
-        if (latest !== APP_VERSION && manifest.downloadUrl) {
+        if (compareVersions(latest, APP_VERSION) > 0 && manifest.downloadUrl) {
           ui.setUpdateStatus('available', manifest.downloadUrl)
-          window.open(manifest.downloadUrl, '_blank', 'noopener,noreferrer')
         } else {
           ui.setUpdateStatus('current')
         }

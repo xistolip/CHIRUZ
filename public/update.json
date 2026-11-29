@@ -1,6 +1,6 @@
 {
   "channel": "stable",
-  "latestVersion": "0.2.1",
-  "downloadUrl": "https://github.com/xistolip/CHIRUZ/releases/latest",
-  "notes": "CHIRUZ 0.2.1: Bloq Mayús fija el cursor y el port incluye los modelos GLB de enemigos."
+  "latestVersion": "0.2.2",
+  "downloadUrl": "https://github.com/xistolip/CHIRUZ/releases/download/v0.2.2/CHIRUZ-0.2.2-win-x64.exe",
+  "notes": "CHIRUZ 0.2.2: botón de actualización funcional con descarga directa y comparación de versiones corregida."
 }

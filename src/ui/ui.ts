@@ -517,6 +517,7 @@ export class UI {
     const label = this.q<HTMLElement>('[data-update-status]')
     if (!button || !label) return
     button.disabled = status === 'checking'
+    button.textContent = this.t(status === 'available' ? 'action.downloadUpdate' : 'action.checkUpdate')
     label.dataset.state = status
     label.textContent = this.t(`update.${status}`)
     if (status === 'available' && downloadUrl) {
@@ -671,7 +672,8 @@ export class UI {
         void this.toggleFullscreen()
         break
       case 'check-update':
-        this.actions.onCheckUpdate()
+        if (target.dataset.downloadUrl) window.open(target.dataset.downloadUrl, '_blank', 'noopener,noreferrer')
+        else this.actions.onCheckUpdate()
         break
       case 'close-settings':
       case 'close-board':

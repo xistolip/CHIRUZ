@@ -97,6 +97,7 @@
   "settings.fullscreen": "Pantalla completa",
   "settings.update": "Versión del juego",
   "action.checkUpdate": "Buscar actualización",
+  "action.downloadUpdate": "Descargar actualización",
   "update.idle": "Sin comprobar",
   "update.checking": "Buscando…",
   "update.current": "Ya tienes la versión más reciente",
