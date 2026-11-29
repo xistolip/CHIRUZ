@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, session } = require('electron')
+const { app, BrowserWindow, dialog, session, shell } = require('electron')
 const http = require('node:http')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -77,6 +77,10 @@ async function createWindow() {
     },
   })
   window.once('ready-to-show', () => window.show())
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//i.test(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
   window.on('closed', () => { if (server) server.close() })
   await window.loadURL(`http://127.0.0.1:${port}/`)
   if (process.env.CHIRUZ_DEVTOOLS === '1') window.webContents.openDevTools({ mode: 'detach' })

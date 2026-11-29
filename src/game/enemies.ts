@@ -658,6 +658,18 @@ export class Enemies {
   private attachRig(bodyNode: THREE.Group, rig: RigSpec, visual: THREE.Group): THREE.Object3D {
     void visual
     const model = cloneRig(rig.source)
+    // Las animaciones desplazan huesos fuera de la bounding sphere calculada en la pose T.
+    // En ese caso Three.js puede descartar el SkinnedMesh aunque siga dentro de la sala.
+    // El modelo ya está limitado a unas pocas instancias y el coste de este culling incorrecto
+    // era peor que revisar el frustum para cada enemigo animado.
+    model.traverse((object) => {
+      const mesh = object as THREE.SkinnedMesh
+      if (mesh.isSkinnedMesh) {
+        mesh.frustumCulled = false
+        mesh.castShadow = true
+        mesh.receiveShadow = true
+      }
+    })
     bodyNode.add(model)
     return model
   }

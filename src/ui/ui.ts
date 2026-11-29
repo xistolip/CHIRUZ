@@ -77,6 +77,7 @@ export type UIActions = {
   onVolumes(music: number, sfx: number, muted: boolean): void
   onSensitivity(v: number, invertY: boolean): void
   onReducedMotion(b: boolean): void
+  onCheckUpdate(): void
 }
 
 /** Valores de `data-action`: los que reenvían a `UIActions` y los que resuelve la propia UI. */
@@ -102,6 +103,7 @@ type ActionName =
   | 'versus-rematch'
   | 'versus-back'
   | 'fullscreen'
+  | 'check-update'
 
 const ICON = {
   fragment:
@@ -510,6 +512,20 @@ export class UI {
     this.syncSettings()
   }
 
+  setUpdateStatus(status: 'idle' | 'checking' | 'current' | 'available' | 'error', downloadUrl?: string): void {
+    const button = this.q<HTMLButtonElement>('[data-action="check-update"]')
+    const label = this.q<HTMLElement>('[data-update-status]')
+    if (!button || !label) return
+    button.disabled = status === 'checking'
+    label.dataset.state = status
+    label.textContent = this.t(`update.${status}`)
+    if (status === 'available' && downloadUrl) {
+      button.dataset.downloadUrl = downloadUrl
+    } else {
+      delete button.dataset.downloadUrl
+    }
+  }
+
   private readonly coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
 
   private touchLayer(): HTMLElement | null {
@@ -653,6 +669,9 @@ export class UI {
         break
       case 'fullscreen':
         void this.toggleFullscreen()
+        break
+      case 'check-update':
+        this.actions.onCheckUpdate()
         break
       case 'close-settings':
       case 'close-board':
@@ -1129,6 +1148,10 @@ export class UI {
         <div class="set-block set-inline set-fullscreen-block">
           <span class="set-label" data-i18n="settings.fullscreen"></span>
           <button class="btn btn-small set-fullscreen" type="button" data-action="fullscreen" aria-pressed="false"></button>
+        </div>
+        <div class="set-block update-block">
+          <div class="set-row"><span class="set-label" data-i18n="settings.update"></span><span class="set-out" data-update-status data-state="idle"></span></div>
+          <button class="btn btn-small" type="button" data-action="check-update" data-i18n="action.checkUpdate"></button>
         </div>
         <div class="set-block">
           <div class="name-row">

@@ -217,11 +217,26 @@ export class VersusArena {
     const definition = techniqueDefinition(id)
     this.deps.fx.emit({ at, count: id === 'purpura' || id === 'santuario' ? 34 : 22, color: definition.color, speed: id === 'azul' ? 2.2 : 3.2, spread: id === 'santuario' ? 1 : 0.7, life: 0.8, gravity: -1.2, size: id === 'purpura' ? 0.22 : 0.14 })
     const group = new THREE.Group()
-    const geometry = id === 'santuario' ? new THREE.RingGeometry(1.8, 1.95, 32) : new THREE.SphereGeometry(id === 'purpura' ? 0.34 : 0.18, 12, 8)
     const material = new THREE.MeshBasicMaterial({ color: definition.color, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
-    const mesh = new THREE.Mesh(geometry, material)
-    if (id === 'santuario') mesh.rotation.x = -Math.PI / 2
-    group.add(mesh)
+    if (id === 'santuario') {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(1.8, 1.95, 32), material)
+      ring.rotation.x = -Math.PI / 2
+      group.add(ring)
+    } else if (id === 'desmantelar' || id === 'hendidir') {
+      const slash = new THREE.Mesh(new THREE.PlaneGeometry(id === 'desmantelar' ? 2.8 : 1.4, 0.16), material)
+      slash.rotation.set(0.18, id === 'desmantelar' ? -0.35 : 0.35, -0.24)
+      group.add(slash)
+    } else if (id === 'purpura') {
+      const core = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 8), material)
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.045, 8, 24), material.clone())
+      halo.rotation.x = Math.PI / 2
+      group.add(core, halo)
+    } else {
+      const core = new THREE.Mesh(new THREE.SphereGeometry(id === 'rojo' ? 0.28 : 0.18, 12, 8), material)
+      const halo = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.38, 20), material.clone())
+      halo.rotation.y = Math.PI / 2
+      group.add(core, halo)
+    }
     group.position.copy(at).setY(id === 'santuario' ? 0.04 : at.y)
     this.group.add(group)
     this.techniqueFx.push({ group, life: 0, duration: hit ? 0.72 : 0.5 })
@@ -412,11 +427,13 @@ export class VersusArena {
     const scaled = new THREE.Box3().setFromObject(model)
     model.position.y -= scaled.min.y
     model.traverse(obj => {
-      const mesh = obj as THREE.Mesh
+      const mesh = obj as THREE.Mesh & { isSkinnedMesh?: boolean }
       if (mesh.isMesh) {
         mesh.castShadow = true
         mesh.receiveShadow = true
-        mesh.frustumCulled = true
+        // La pose T no cubre la extensión de los huesos durante slash/run.
+        // Evita que el rival remoto desaparezca al salir de la bounding sphere inicial.
+        mesh.frustumCulled = mesh.isSkinnedMesh ? false : true
       }
     })
     this.remote.clear()

@@ -17,6 +17,8 @@ import { formatClock } from './game/rules'
 /** Tablero de escapadas: la puntuación son los milisegundos del tiempo total (menor = mejor). */
 const BOARD_ID = 'escape-time-v1'
 const RULES_VERSION = 'v1'
+const APP_VERSION = '0.2.0'
+const UPDATE_MANIFEST = '/update.json'
 
 const root = (): HTMLElement => document.getElementById('ui') ?? document.body
 
@@ -138,6 +140,20 @@ async function boot(): Promise<void> {
     onReducedMotion: b => {
       save.update({ reducedMotion: b })
       game.applySettings()
+    },
+    onCheckUpdate: () => {
+      ui.setUpdateStatus('checking')
+      void fetch(UPDATE_MANIFEST, { cache: 'no-store' }).then(async response => {
+        if (!response.ok) throw new Error('manifest')
+        const manifest = await response.json() as { latestVersion?: string; downloadUrl?: string }
+        const latest = manifest.latestVersion ?? APP_VERSION
+        if (latest !== APP_VERSION && manifest.downloadUrl) {
+          ui.setUpdateStatus('available', manifest.downloadUrl)
+          window.open(manifest.downloadUrl, '_blank', 'noopener,noreferrer')
+        } else {
+          ui.setUpdateStatus('current')
+        }
+      }).catch(() => ui.setUpdateStatus('error'))
     },
   })
 

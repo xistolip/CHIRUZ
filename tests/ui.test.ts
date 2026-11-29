@@ -47,6 +47,7 @@ function makeActions(): ActionMocks {
     onVolumes: vi.fn<UIActions['onVolumes']>(),
     onSensitivity: vi.fn<UIActions['onSensitivity']>(),
     onReducedMotion: vi.fn<UIActions['onReducedMotion']>(),
+    onCheckUpdate: vi.fn<UIActions['onCheckUpdate']>(),
   }
 }
 
