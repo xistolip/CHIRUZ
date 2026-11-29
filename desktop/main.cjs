@@ -2,9 +2,12 @@ const { app, BrowserWindow, dialog, session, shell } = require('electron')
 const http = require('node:http')
 const fs = require('node:fs')
 const path = require('node:path')
+const crypto = require('node:crypto')
 const isPackaged = app.isPackaged
 const root = isPackaged ? app.getAppPath() : path.resolve(__dirname, '..')
 const distRoot = path.join(root, 'dist')
+const modelsRoot = path.join(root, 'assets', 'models')
+const localAssets = new Map()
 let server
 
 const MIME = {
@@ -31,9 +34,21 @@ function safePath(urlPath) {
   return candidate.startsWith(`${distRoot}${path.sep}`) ? candidate : null
 }
 
+function indexLocalModels() {
+  if (!fs.existsSync(modelsRoot)) return
+  for (const name of fs.readdirSync(modelsRoot)) {
+    if (!/\.glb$/i.test(name)) continue
+    const file = path.join(modelsRoot, name)
+    if (!fs.statSync(file).isFile()) continue
+    const hash = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+    localAssets.set(`/manus-storage/game/sha256/${hash}.glb`, file)
+  }
+}
+
 function startStaticServer() {
   server = http.createServer((request, response) => {
-    const requested = safePath(request.url || '/')
+    const requestedUrl = (request.url || '/').split('?')[0]
+    const requested = localAssets.get(requestedUrl) || safePath(request.url || '/')
     let file = requested
     if (!file || !fs.existsSync(file) || !fs.statSync(file).isFile()) file = path.join(distRoot, 'index.html')
     try {
@@ -60,6 +75,7 @@ async function createWindow() {
     app.quit()
     return
   }
+  indexLocalModels()
   const port = await startStaticServer()
   const window = new BrowserWindow({
     width: 1440,

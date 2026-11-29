@@ -17,7 +17,7 @@ import { formatClock } from './game/rules'
 /** Tablero de escapadas: la puntuación son los milisegundos del tiempo total (menor = mejor). */
 const BOARD_ID = 'escape-time-v1'
 const RULES_VERSION = 'v1'
-const APP_VERSION = '0.2.0'
+const APP_VERSION = '0.2.1'
 const UPDATE_MANIFEST = '/update.json'
 
 const root = (): HTMLElement => document.getElementById('ui') ?? document.body
@@ -184,6 +184,7 @@ async function boot(): Promise<void> {
   let lockLostAt = 0
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement || game.screen !== 'playing' || game.input.method !== 'keyboard') return
+    if (game.input.consumeVoluntaryUnlock()) return
     const now = performance.now()
     if (now - lockLostAt < 400) return
     lockLostAt = now

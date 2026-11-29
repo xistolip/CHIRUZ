@@ -356,6 +356,9 @@ export class Game {
 
   private beforeFrame(frameSeconds: number): void {
     this.input.update(frameSeconds)
+    if (this.input.consume('cursorLock') && (this.screen === 'playing' || this.screen === 'versus')) {
+      this.input.togglePointerLock()
+    }
     if (this.input.consume('pause')) {
       if (this.screen === 'playing') this.pause()
       else if (this.screen === 'paused') this.resume()

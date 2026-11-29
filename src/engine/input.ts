@@ -4,7 +4,7 @@
  *
  * Call `endFrame()` once per rendered frame after gameplay consumed edge-triggered presses.
  */
-export type Action = 'jump' | 'sprint' | 'dash' | 'pause' | 'confirm' | 'back' | 'interact' | 'attack' | 'technique1' | 'technique2' | 'technique3'
+export type Action = 'jump' | 'sprint' | 'dash' | 'pause' | 'confirm' | 'back' | 'interact' | 'attack' | 'technique1' | 'technique2' | 'technique3' | 'cursorLock'
 export type InputMethod = 'keyboard' | 'gamepad' | 'touch'
 
 const KEY_BINDINGS: Record<Action, string[]> = {
@@ -21,10 +21,11 @@ const KEY_BINDINGS: Record<Action, string[]> = {
   technique1: ['Digit1'],
   technique2: ['Digit2'],
   technique3: ['Digit3'],
+  cursorLock: ['CapsLock'],
 }
 const MOVE_KEYS = { up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'] }
 // Standard gamepad mapping: A=0, B=1, X=2, Y=3, LB=4, RB=5, RT=7, Start=9, L3=10.
-const PAD_BINDINGS: Record<Action, number[]> = { jump: [0], sprint: [4, 10], dash: [2, 5], pause: [9], confirm: [0], back: [1], interact: [3], attack: [7], technique1: [2], technique2: [3], technique3: [6] }
+const PAD_BINDINGS: Record<Action, number[]> = { jump: [0], sprint: [4, 10], dash: [2, 5], pause: [9], confirm: [0], back: [1], interact: [3], attack: [7], technique1: [2], technique2: [3], technique3: [6], cursorLock: [] }
 
 export class Input {
   /** Movement intent in [-1, 1]: x = strafe right, y = forward. */
@@ -44,6 +45,7 @@ export class Input {
   private padPrev: boolean[] = []
   private padIndex = -1
   private padId = ''
+  private voluntaryUnlock = false
   private listeners: Array<() => void> = []
 
   constructor(private readonly canvas: HTMLCanvasElement) {
@@ -91,7 +93,22 @@ export class Input {
   }
 
   unlockPointer(): void {
-    if (document.pointerLockElement) document.exitPointerLock()
+    if (document.pointerLockElement) {
+      this.voluntaryUnlock = true
+      document.exitPointerLock()
+    }
+  }
+
+  consumeVoluntaryUnlock(): boolean {
+    const value = this.voluntaryUnlock
+    this.voluntaryUnlock = false
+    return value
+  }
+
+  togglePointerLock(): void {
+    if (this.method === 'touch') return
+    if (document.pointerLockElement === this.canvas) this.unlockPointer()
+    else this.lockPointer()
   }
 
   /** Touch controls feed these from the on-screen joystick and buttons. */
